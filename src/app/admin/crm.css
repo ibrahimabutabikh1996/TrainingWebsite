@@ -409,7 +409,6 @@
 .crm-list-card.selected {
   background: color-mix(in srgb, var(--primary) 5%, transparent);
   border-color: var(--primary);
-  border-inline-start: 4px solid var(--primary);
 }
 
 .crm-card-avatar {

@@ -108,7 +108,6 @@ export default function PendingRenewalCard({ profileId, data, planNames, canDeci
     <div
       className="crm-modal-section ui-card"
       style={{
-        borderInlineStart: "5px solid var(--warning)",
         padding: "24px 28px",
         display: "flex",
         flexDirection: "column",

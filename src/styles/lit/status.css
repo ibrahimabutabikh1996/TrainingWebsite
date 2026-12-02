@@ -263,7 +263,6 @@ html:root:root:root:root:root :where(
     border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--primary) 9%, rgba(10, 18, 26, 0.6));
-    box-shadow: inset -3px 0 0 color-mix(in srgb, var(--primary) 85%, transparent);
     color: var(--text);
 }
 

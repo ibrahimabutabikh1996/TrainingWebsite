@@ -294,7 +294,6 @@ html:root:root:root:root:root :where(
         .ui-table, .an-table, .sa-table, .co-minimal-table, .dpv-min-table,
         .wl-exercise-table
     ) :where(tbody tr:hover) > :where(td, th):first-child {
-        box-shadow: inset -2px 0 0 var(--primary);
     }
 }
 
@@ -303,7 +302,6 @@ html:root:root:root:root:root :where(.ui-table) :where(tr[aria-selected="true"],
 }
 
 html:root:root:root:root:root :where(.ui-table) :where(tr[aria-selected="true"], tr.is-selected) > :where(td, th):first-child {
-    box-shadow: inset -3px 0 0 var(--primary);
 }
 
 /* Numbers line up by digit. */

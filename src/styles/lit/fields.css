@@ -237,7 +237,6 @@ html:root:root:root:root:root .custom-select-option.selected {
     background:
         linear-gradient(to left, rgba(var(--primary-rgb), 0.22), rgba(var(--primary-rgb), 0.06));
     box-shadow:
-        inset -3px 0 0 var(--primary),
         inset 0 0 18px -10px var(--primary);
     color: var(--text);
 }

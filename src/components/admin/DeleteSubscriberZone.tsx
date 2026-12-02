@@ -43,7 +43,6 @@ export default function DeleteSubscriberZone({ profileId }: { profileId: string 
       className="crm-modal-section ui-card"
       style={{
         padding: "28px",
-        borderInlineStart: "5px solid var(--error)",
         marginTop: "32px",
         display: "flex",
         flexDirection: "column",

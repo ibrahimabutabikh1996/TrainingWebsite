@@ -143,10 +143,9 @@ html:root:root:root:root:root :where(
 .ui-empty-text { margin: 0 0 var(--space-3); max-width: 42ch; font-size: var(--text-sm); }
 
 /* --- Alerts ----------------------------------------------------------------
-   The four tones, each a glass panel edged on the reading side. */
+   The four tones, each a tinted glass panel. */
 html:root:root:root:root:root :where(.shadcn-alert, .ui-alert) {
     border-radius: var(--radius-lg);
-    box-shadow: inset -3px 0 0 color-mix(in srgb, var(--primary) 85%, transparent);
 }
 
 html:root:root:root:root:root :where(.shadcn-alert-destructive, .ui-alert--danger) {

@@ -220,7 +220,6 @@ export default function AccountManager({
         className="crm-modal-section ui-card"
         style={{
           padding: "28px",
-          borderInlineStart: `5px solid ${statusColor}`,
           display: "flex",
           flexDirection: "column",
           gap: "24px",
