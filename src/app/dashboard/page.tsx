@@ -426,7 +426,7 @@ export default function DashboardPage() {
             the dashboard is read-only until the month is granted. Only the
             button inside it stands down, because the server refuses a second
             submission and a button that cannot work is worse than no button. */}
-        {isSubscriptionExpired && (
+        {isSubscriptionExpired && activeTab === "home" && (
           <div className="ui-alert ui-alert--danger" style={{
             padding: "24px 28px",
             marginBottom: "28px",

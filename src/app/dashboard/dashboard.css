@@ -5,7 +5,8 @@
   width: 100%;
   background-color: var(--bg);
   color: var(--text);
-  overflow-x: hidden;
+  overflow-x: clip;
+  display: flow-root;
 }
 
 /* Background gradient overlay matching landing page */
@@ -989,7 +990,7 @@
 
 /* The welcome banner. It was a tinted gradient with an inner glow *and* a 40px
    drop shadow — three treatments competing on the first thing you see. A flat
-   tinted surface with one accent edge sets the page up more calmly. */
+   tinted surface sets the page up more calmly. */
 .home-hero-banner {
   background:
   radial-gradient(80% 120% at 100% 0%, var(--primary-soft) 0%, transparent 60%),
@@ -998,7 +999,6 @@
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-soft);
   border: 1px solid var(--glass-border);
-  border-inline-start: 4px solid var(--primary);
   border-radius: var(--radius-xl);
   padding: var(--space-6) var(--space-8);
   display: flex;

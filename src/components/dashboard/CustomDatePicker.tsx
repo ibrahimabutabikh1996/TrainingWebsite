@@ -18,6 +18,7 @@ interface CustomDatePickerProps {
   onlyToday?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
+  placeholder?: string;
   onChange: (date: string | null) => void;
   onInvalidSelect?: () => void;
 }
@@ -29,6 +30,7 @@ export function CustomDatePicker({
   onlyToday = false,
   disabled = false,
   fullWidth = false,
+  placeholder = "تحديد تاريخ الجلسة...",
   onChange,
   onInvalidSelect,
 }: CustomDatePickerProps) {
@@ -43,7 +45,7 @@ export function CustomDatePicker({
       fullWidth={fullWidth}
       onInvalidSelect={onInvalidSelect}
       label="تاريخ الجلسة"
-      placeholder="تحديد تاريخ الجلسة..."
+      placeholder={placeholder}
       title={disabled ? "التاريخ غير متاح للتعديل حالياً" : "اضغط لاختيار أو تعديل التاريخ"}
     />
   );

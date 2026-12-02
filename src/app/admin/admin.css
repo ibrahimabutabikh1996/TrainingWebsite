@@ -437,6 +437,9 @@
   position: relative;
   z-index: 2;
   overflow-y: auto;
+  /* Hold the scrollbar's 8px whether or not the page is long enough to need
+     it, so a short page or a narrow filter does not shift the content sideways. */
+  scrollbar-gutter: stable;
   /* A flex item's automatic minimum is its min-content width; without this a
      wide table would push the page out past the sidebar instead of scrolling
      inside it. */

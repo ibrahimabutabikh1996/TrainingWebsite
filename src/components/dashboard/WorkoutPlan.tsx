@@ -7,7 +7,6 @@ import { Icon } from "@/components/Icon";
 import { isCustomExercise, isSupersetExercise } from "@/types/admin";
 import { useNow } from "@/hooks/useNow";
 import { formatDayAndDate, todayISODate } from "@/lib/trainingDates";
-import { safeVideoUrl } from "@/lib/videoEmbed";
 import VideoPlayer from "@/components/VideoPlayer";
 import "./workout-log.css";
 import { CustomDatePicker } from "@/components/dashboard/CustomDatePicker";
@@ -178,6 +177,10 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
      Recording the last workout of a cycle reshapes the list and sends the screen
      back to day 1, which would otherwise re-label the modal under the trainee. */
   const [celebrationDay, setCelebrationDay] = useState<number | null>(null);
+  /* The exercise on screen, one at a time, keyed by session so each training
+     day remembers where the trainee stopped. */
+  const [exIndexBySession, setExIndexBySession] = useState<Record<string, number>>({});
+  const exTopRef = useRef<HTMLDivElement | null>(null);
 
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<Record<string, number | null>>({});
@@ -511,6 +514,101 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
      the picker, else the one already recorded, else today. A trainee who trains
      and finishes on the spot never has to open the picker at all. */
   const finishDate = pendingDate || recorded || todayISODate();
+  /* One exercise (a superset counts as one) is shown at a time. */
+  const dayExercises = template?.exercises || [];
+  const exIndex = session
+    ? Math.min(exIndexBySession[session.id] ?? 0, Math.max(0, dayExercises.length - 1))
+    : 0;
+  const isLastEx = exIndex >= dayExercises.length - 1;
+  const goToEx = (i: number) => {
+    if (!session) return;
+    setExIndexBySession((s) => ({ ...s, [session.id]: i }));
+    exTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  /* A day's tap glides to its card over 800ms — the browser's own smooth
+     scroll is ~250ms and cannot be slowed. Eased in and out, lands where
+     `scrollIntoView` would (the anchor's `scroll-margin-top` honoured), jumps
+     straight there under reduced motion, and lets go the moment the trainee
+     touches or scrolls the page themselves. */
+  const glideToExercise = () => {
+    const el = exTopRef.current;
+    if (!el) return;
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    const from = window.scrollY;
+    const to = Math.max(0, el.getBoundingClientRect().top + from - margin);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      window.scrollTo({ top: to, behavior: "instant" });
+      return;
+    }
+    const duration = 800;
+    const start = performance.now();
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+    };
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      /* `instant`, so a page-wide `scroll-behavior: smooth` cannot animate
+         each frame's step on top of this one. */
+      window.scrollTo({ top: from + (to - from) * eased, behavior: "instant" });
+      if (t < 1) frame = requestAnimationFrame(step);
+      else stop();
+    };
+    frame = requestAnimationFrame(step);
+  };
+
+  /* Finishing the day — what the "إنهاء" button in the exercise bar runs on the
+     last exercise. Gated on the cycle still being editable, not on whether any
+     weight was typed in. */
+  const finishDay = async () => {
+    if (!session || !activeCycle || !isSessionEditable) return;
+
+    /* This is what records the workout: a day that carries
+       a date is done, and weights are optional. The date
+       chosen in the picker is filed here and nowhere else,
+       so nothing is written until this is pressed — and
+       nothing is celebrated if the server refuses. */
+    if (finishDate !== recorded) {
+      const taken = await saveDate(
+        activeCycle.id,
+        session.id,
+        finishDate,
+      );
+      if (!taken) return;
+      setPendingDates((s) => {
+        const next = { ...s };
+        delete next[session.id];
+        return next;
+      });
+    }
+
+    const hasAllWeights =
+      session && template?.exercises
+        ? checkSessionHasAllWeights(
+            session.id,
+            template.exercises,
+          )
+        : false;
+    setFinishNote(
+      hasAllWeights
+        ? "تم تسجيل الاوزان"
+        : "لم يتم تسجيل الاوزان",
+    );
+    setCelebrationDay(activeDay);
+
+    triggerToast(
+      "تم إتمام وتوثيق اليوم التدريبي! 🏆",
+      "يمكنك مراجعة وتعديل الأوزان أو الملاحظات في أي وقت.",
+      "warning",
+    );
+    setShowCelebration(true);
+  };
 
   return (
     <div className="dashboard-card">
@@ -525,26 +623,7 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
           <div className="wl-empty">لم يبدأ أي جدول تدريبي بعد.</div>
         ) : (
           <>
-            {isSubscriptionExpired ? (
-              <div
-                className="ui-alert ui-alert--danger"
-                style={{
-                  marginBottom: "16px",
-                  padding: "16px 20px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "12px",
-                  fontWeight: 700,
-                }}
-              >
-                <Icon name="visibility" />
-                <span>
-                  انتهت فترة اشتراكك الحالية (30 يوماً). البرنامج والتمارين
-                  السابقة في وضع المشاهدة فقط (View Only) ولا يمكن التعديل عليها
-                  أو إضافة أرقام جديدة.
-                </span>
-              </div>
-            ) : activeCycle.isCurrent ? null : editable ? (
+            {isSubscriptionExpired ? null : activeCycle.isCurrent ? null : editable ? (
               /* The editing window closes once the next schedule is started, so
                  the wording promises only what it can keep. */
               <div className="wl-hint">
@@ -571,7 +650,14 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                     className="wl-day-btn"
                     aria-pressed={isSelected}
                     data-logged={s.performed_on !== null}
-                    onClick={() => setActiveDay(s.day_number)}
+                    onClick={() => {
+                      /* A finished day (it carries a date) reopens on its
+                         first exercise; an unfinished one keeps its place. */
+                      if (s.performed_on) {
+                        setExIndexBySession((m) => ({ ...m, [s.id]: 0 }));
+                      }
+                      setActiveDay(s.day_number);
+                    }}
                     style={
                       {
                         /* The day's hue is the tone of its tab: the lit
@@ -630,93 +716,6 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                   } as React.CSSProperties
                 }
               >
-                {/* Calendar date selector placed at the top next to the active training day */}
-                <div
-                  className="ui-card ui-card--featured"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "16px",
-                    padding: "18px 22px",
-                    margin: "16px 0 22px 0",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "12px",
-                    }}
-                  >
-                    <div className="ui-icon-tile ui-icon-tile--lit">
-                      <Icon name="event_available" />
-                    </div>
-                    <div>
-                      <h4
-                        style={{
-                          margin: 0,
-                          fontSize: "1.2rem",
-                          fontWeight: 700,
-                          color: "var(--text)",
-                        }}
-                      >
-                        تسجيل أداء اليوم {activeDay}
-                      </h4>
-                      {isSessionEditable ? null : (
-                        <p
-                          style={{
-                            margin: "4px 0 0 0",
-                            fontSize: "0.88rem",
-                            color: "var(--muted)",
-                          }}
-                        >
-                          تاريخ أداء التمرين المسجل الموثق
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "12px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <CustomDatePicker
-                      value={pendingDate || recorded}
-                      disabled={!isSessionEditable}
-                      onChange={(date) => {
-                        /* Erasing a recorded date is a correction that stands on
-                           its own, so it is filed at once — the finish button has
-                           no way to store "no date". Choosing one is a draft, and
-                           waits for that button. */
-                        if (date === null) {
-                          setPendingDates((s) => {
-                            const next = { ...s };
-                            delete next[session.id];
-                            return next;
-                          });
-                          saveDate(activeCycle.id, session.id, null);
-                          return;
-                        }
-                        setPendingDates((s) => ({ ...s, [session.id]: date }));
-                      }}
-                    />
-
-                    {dateStates[session.id] === "saving" && (
-                      <span
-                        className="wl-spin"
-                        aria-hidden="true"
-                        title="جارٍ الحفظ..."
-                      />
-                    )}
-                  </div>
-                </div>
-
                 {/* Rest is chosen separately now, so an empty day means the plan
                     is short of what the trainee committed to — not a day off. */}
                 {!template || !(template.exercises || []).length ? (
@@ -800,17 +799,54 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                       return (
                         <div className="wl-day-muscles" style={{ marginBottom: "15px" }}>
                           <span className="wl-day-muscles-lbl">
-                            العضلات المستهدفة:
+                            العضلات:
                           </span>
                           {finalArray.map((m) => (
                             <span key={m} className="wl-day-muscle-chip">
                               {m}
                             </span>
                           ))}
+
+                          {/* The session's date, at the far end of the same row. */}
+                          <div className="wl-day-date">
+                            <CustomDatePicker
+                              value={pendingDate || recorded}
+                              disabled={!isSessionEditable}
+                              placeholder="التاريخ"
+                              onChange={(date) => {
+                                /* Erasing a recorded date is a correction that stands on
+                                   its own, so it is filed at once — the finish button has
+                                   no way to store "no date". Choosing one is a draft, and
+                                   waits for that button. */
+                                if (date === null) {
+                                  setPendingDates((s) => {
+                                    const next = { ...s };
+                                    delete next[session.id];
+                                    return next;
+                                  });
+                                  saveDate(activeCycle.id, session.id, null);
+                                  return;
+                                }
+                                setPendingDates((s) => ({ ...s, [session.id]: date }));
+                                /* A date picked means the session is starting:
+                                   once the calendar has closed, glide to the card. */
+                                requestAnimationFrame(glideToExercise);
+                              }}
+                            />
+
+                            {dateStates[session.id] === "saving" && (
+                              <span
+                                className="wl-spin"
+                                aria-hidden="true"
+                                title="جارٍ الحفظ..."
+                              />
+                            )}
+                          </div>
                         </div>
                       );
                     })()}
-                    {(template.exercises || []).map(function renderEx(ex: PlanExercise): ReactNode {
+                    <div ref={exTopRef} style={{ scrollMarginTop: "var(--space-20)" }} />
+                    {(template.exercises || []).slice(exIndex, exIndex + 1).map(function renderEx(ex: PlanExercise): ReactNode {
                       /* A superset: one frame holding its exercises, each logged
                          like any other. The rest is taken after the last one,
                          so the ones before it carry no rest of their own. */
@@ -907,123 +943,46 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                         });
 
                       return (
-                        <div key={ex.id} className="wl-ex" style={{ marginBottom: "15px" }}>
-                          <div className="wl-ex-head">
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                alignItems: "center",
-                                gap: "12px",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "10px",
-                                }}
-                              >
-                                <h4
-                                  className="wl-ex-name"
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                    margin: 0,
-                                  }}
-                                >
-                                  {ex.name_ar}
-                                  {isExCompleted && (
-                                    <Icon
-                                      name="check_circle"
-                                      style={{
-                                        color: "var(--success-text)",
-                                        fontSize: "20px",
-                                      }}
-                                      title="تم إكمال التمرين"
-                                    />
-                                  )}
-                                </h4>
-                                {ex.target_muscle && (
-                                  <span
-                                    className="wl-ex-muscle"
-                                    style={{ marginTop: 0 }}
-                                  >
-                                    {ex.target_muscle}
-                                  </span>
+                        <div key={ex.id} className="wl-ex wl-ex--v2" style={{ marginBottom: "15px" }}>
+                          <div className="wl-ex-top">
+                            <div className="wl-ex-title-row">
+                              <h4 className="wl-ex-name">
+                                {ex.name_ar}
+                                {isExCompleted && (
+                                  <Icon
+                                    name="check_circle"
+                                    style={{
+                                      color: "var(--success-text)",
+                                      fontSize: "20px",
+                                    }}
+                                    title="تم إكمال التمرين"
+                                  />
                                 )}
-                              </div>
-
-                              {!isExCompleted && isSessionEditable && (
-                                <button
-                                  className="wl-mark-done"
-                                  onClick={() =>
-                                    saveWeight(session.id, ex, 999, "0", "")
-                                  }
-                                  disabled={
-                                    states[manualCompleteKey] === "saving"
-                                  }
-                                  style={{
-                                    cursor:
-                                      states[manualCompleteKey] === "saving"
-                                        ? "wait"
-                                        : "pointer",
-                                  }}
-                                >
-                                  {states[manualCompleteKey] === "saving" ? (
-                                    <>
-                                      <span
-                                        className="wl-spin"
-                                        style={{
-                                          width: 12,
-                                          height: 12,
-                                          borderColor: "var(--primary)",
-                                          borderRightColor: "transparent",
-                                        }}
-                                      />
-                                      جارٍ الحفظ...
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Icon
-                                        name="check"
-                                        style={{ fontSize: "16px" }}
-                                      />
-                                      تم الانتهاء
-                                    </>
-                                  )}
-                                </button>
-                              )}
+                              </h4>
                             </div>
-                            <div className="wl-ex-meta">
-                              <span className="wl-ex-sets">{setCount} سيت</span>
-                              {/* The phone's rest window. The set row carries
-                                  it on a desktop and still does; on a phone
-                                  four copies of the same "60-90 sec" are what
-                                  pushed each row onto a second line, so the
-                                  stylesheet hides the row's copy there and
-                                  shows this one instead. */}
-                              <span className="wl-ex-rest">
-                                <Icon
-                                  name="schedule"
-                                  style={{ fontSize: "14px" }}
-                                />
-                                <span style={{ direction: "ltr" }}>
-                                  {formatRestShorthand(ex)}
+                            <div className="wl-ex-facts">
+                              {ex.target_muscle && (
+                                <span className="wl-ex-muscle">
+                                  {ex.target_muscle}
                                 </span>
+                              )}
+                              <span className="wl-ex-fact">
+                                <Icon name="layers" />
+                                <span>عدد السيتات:</span>
+                                <span className="wl-ex-fact-val">{setCount}</span>
+                              </span>
+                              <span className="wl-ex-fact">
+                                <Icon name="schedule" />
+                                <span>وقت الاستراحة بين السيتات والتمارين:</span>
+                                <bdi className="wl-ex-fact-val" dir="ltr">
+                                  {formatRestShorthand(ex)}
+                                </bdi>
                               </span>
                             </div>
                           </div>
 
                           {ex.video_url && (
-                            <div
-                              className="wl-video"
-                              style={{
-                                marginTop: "16px",
-                                marginBottom: "16px",
-                              }}
-                            >
+                            <div className="wl-video">
                               {/* Was an <iframe> per exercise, built here by a
                                   second copy of the address translation that
                                   lives in @/lib/videoEmbed — and mounted for
@@ -1054,204 +1013,201 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                                 maxHeight="52vh"
                                 deferFrame
                               />
-                              <div
-                                style={{
-                                  display: "flex",
-                                  justifyContent: "flex-end",
-                                  marginTop: "8px",
-                                }}
-                              >
-                                <a
-                                  className="wl-video-link"
-                                  href={safeVideoUrl(ex.video_url) ?? undefined}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <span>فتح الفيديو في المتصفح</span>
-                                  <Icon
-                                    name="open_in_new"
-                                    style={{ fontSize: "14px" }}
-                                  />
-                                </a>
-                              </div>
                             </div>
                           )}
 
-                          <div
-                            className="wl-sets-list"
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "12px",
-                              marginTop: "16px",
-                            }}
-                          >
-                            {Array.from({ length: setCount }).map((_, i) => {
-                              const k = key(session.id, ex.id, i);
-                              const targetReps =
-                                reps[i] ?? reps[reps.length - 1] ?? "10";
-                              const state = states[k] ?? "idle";
-                              const value = saved[k];
+                          <div className="wl-table-wrap">
+                            <table className="wl-exercise-table">
+                              <thead>
+                                <tr>
+                                  <th scope="col" className="center">السيت</th>
+                                  <th scope="col" className="center">التكرار</th>
+                                  <th scope="col" className="center">الوزن</th>
+                                  <th scope="col" className="center" aria-label="الحالة" />
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {Array.from({ length: setCount }).map((_, i) => {
+                                  const k = key(session.id, ex.id, i);
+                                  const targetReps =
+                                    reps[i] ?? reps[reps.length - 1] ?? "10";
+                                  const state = states[k] ?? "idle";
+                                  const value = saved[k];
+                                  const shownState =
+                                    state === "saved" ||
+                                    (state === "idle" && value != null)
+                                      ? "saved"
+                                      : state;
+                                  const stateLabel =
+                                    shownState === "saving"
+                                      ? "جارٍ الحفظ"
+                                      : shownState === "error"
+                                        ? "خطأ في الحفظ"
+                                        : shownState === "saved"
+                                          ? "تم الحفظ"
+                                          : "ينتظر";
 
-                              return (
-                                <div key={i} className="wl-set-row">
-                                  <div className="wl-set-main">
-                                    <span className="wl-set-badge">
-                                      السيت {i + 1}
-                                    </span>
-                                    <span className="wl-reps-text">
-                                      {targetReps} تكرار
-                                    </span>
-                                    <span className="wl-set-rest">
-                                      <Icon
-                                        name="schedule"
-                                        style={{ fontSize: "16px" }}
-                                      />
-                                      <span
-                                        style={{
-                                          direction: "ltr",
-                                          display: "inline-block",
-                                          fontWeight: "700",
-                                        }}
-                                      >
-                                        {formatRestShorthand(ex)}
-                                      </span>
-                                    </span>
-                                  </div>
-                                  <div className="wl-set-actions">
-                                    {isSessionEditable ? (
-                                      <div className="wl-weight-input-wrap">
-                                        <input
-                                          type="number"
-                                          inputMode="decimal"
-                                          min={0}
-                                          max={1000}
-                                          step="0.5"
-                                          placeholder="—"
-                                          aria-label={`وزن السيت ${i + 1} لتمرين ${ex.name_ar}`}
-                                          value={weights[k] ?? ""}
-                                          onChange={(e) =>
-                                            onWeight(
-                                              session.id,
-                                              ex,
-                                              i,
-                                              targetReps,
-                                              e.target.value,
-                                            )
-                                          }
-                                          onBlur={() =>
-                                            flushWeight(
-                                              session.id,
-                                              ex,
-                                              i,
-                                              targetReps,
-                                            )
-                                          }
-                                          onKeyDown={(e) => {
-                                            if (e.key === "Enter") {
-                                              e.preventDefault();
-                                              flushWeight(
-                                                session.id,
-                                                ex,
-                                                i,
-                                                targetReps,
-                                              );
-                                              (
-                                                e.target as HTMLInputElement
-                                              ).blur();
-                                            }
-                                          }}
-                                        />
-                                        <span className="unit">كغم</span>
-                                      </div>
-                                    ) : (
-                                      <span className="wl-readonly-badge">
-                                        {value != null ? `${value} كغم` : "—"}
-                                      </span>
-                                    )}
-
-                                    <div className="wl-set-status">
-                                      <span
-                                        className="wl-status"
-                                        data-state={
-                                          state === "saved" ||
-                                          (state === "idle" && value != null)
-                                            ? "saved"
-                                            : state
-                                        }
-                                      >
-                                        {state === "saving" ? (
-                                          <span
-                                            style={{
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              gap: "4px",
-                                              color: "var(--text-muted)",
-                                              fontSize: "0.85rem",
-                                              fontWeight: 600,
-                                            }}
-                                          >
-                                            <span
-                                              className="wl-spin"
-                                              aria-hidden="true"
-                                            />{" "}
-                                            حفظ...
-                                          </span>
-                                        ) : state === "error" ? (
-                                          <span
-                                            style={{
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              gap: "4px",
-                                              color: "var(--error-text)",
-                                              fontSize: "0.85rem",
-                                              fontWeight: 700,
-                                            }}
-                                          >
-                                            <Icon name="error" /> خطأ
-                                          </span>
-                                        ) : state === "saved" ||
-                                          (state === "idle" &&
-                                            value != null) ? (
-                                          <span
-                                            style={{
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              gap: "4px",
-                                              color: "var(--success-text)",
-                                              fontSize: "0.85rem",
-                                              fontWeight: 700,
-                                            }}
-                                          >
-                                            <Icon name="check_circle" /> تم
-                                          </span>
+                                  return (
+                                    <tr key={i} data-state={shownState}>
+                                      <td className="center">
+                                        <span className="wl-set-num">{i + 1}</span>
+                                      </td>
+                                      <td className="center wl-td-reps">
+                                        {targetReps}
+                                      </td>
+                                      <td className="center">
+                                        {isSessionEditable ? (
+                                          <div className="wl-weight-input-wrap">
+                                            <input
+                                              type="number"
+                                              inputMode="decimal"
+                                              min={0}
+                                              max={1000}
+                                              step="0.5"
+                                              placeholder="—"
+                                              aria-label={`وزن السيت ${i + 1} لتمرين ${ex.name_ar}`}
+                                              value={weights[k] ?? ""}
+                                              onChange={(e) =>
+                                                onWeight(
+                                                  session.id,
+                                                  ex,
+                                                  i,
+                                                  targetReps,
+                                                  e.target.value,
+                                                )
+                                              }
+                                              onBlur={() =>
+                                                flushWeight(
+                                                  session.id,
+                                                  ex,
+                                                  i,
+                                                  targetReps,
+                                                )
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                  e.preventDefault();
+                                                  flushWeight(
+                                                    session.id,
+                                                    ex,
+                                                    i,
+                                                    targetReps,
+                                                  );
+                                                  (
+                                                    e.target as HTMLInputElement
+                                                  ).blur();
+                                                }
+                                              }}
+                                            />
+                                            <span className="unit">كغم</span>
+                                          </div>
                                         ) : (
-                                          <span
-                                            style={{
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              gap: "4px",
-                                              color: "var(--text-muted)",
-                                              fontSize: "0.85rem",
-                                              fontWeight: 600,
-                                            }}
-                                          >
-                                            <Icon name="schedule" /> ينتظر
+                                          <span className="wl-readonly-badge">
+                                            {value != null ? `${value} كغم` : "—"}
                                           </span>
                                         )}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                                      </td>
+                                      <td className="center">
+                                        <span
+                                          className="wl-status"
+                                          data-state={shownState}
+                                          title={stateLabel}
+                                          aria-label={stateLabel}
+                                          role="img"
+                                        >
+                                          {shownState === "saving" ? (
+                                            <span className="wl-spin" aria-hidden="true" />
+                                          ) : shownState === "error" ? (
+                                            <Icon name="error" />
+                                          ) : shownState === "saved" ? (
+                                            <Icon name="check_circle" />
+                                          ) : (
+                                            <Icon name="schedule" />
+                                          )}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
                           </div>
+
+                          {!isExCompleted && isSessionEditable && (
+                            <button
+                              type="button"
+                              className="ui-btn ui-btn--secondary ui-btn--block"
+                              onClick={() =>
+                                saveWeight(session.id, ex, 999, "0", "")
+                              }
+                              disabled={states[manualCompleteKey] === "saving"}
+                            >
+                              {states[manualCompleteKey] === "saving" ? (
+                                <>
+                                  <span className="wl-spin" aria-hidden="true" />
+                                  جارٍ الحفظ...
+                                </>
+                              ) : (
+                                <>
+                                  <Icon name="check" />
+                                  تم الانتهاء من التمرين
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       );
                     })}
+                    {dayExercises.length > 0 && (
+                      <div className="wl-ex-nav">
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn--secondary"
+                          disabled={exIndex === 0}
+                          onClick={() => goToEx(exIndex - 1)}
+                          style={{ flex: "1 1 0", minWidth: 0, maxWidth: "180px", paddingInline: "var(--space-3)" }}
+                        >
+                          <Icon name="chevron_right" />
+                          السابق
+                        </button>
+                        <span
+                          style={{
+                            color: "var(--text-secondary)",
+                            fontSize: "var(--text-sm)",
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          التمرين {exIndex + 1} من {dayExercises.length}
+                        </span>
+                        {isLastEx ? (
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--primary"
+                            disabled={!isSessionEditable}
+                            onClick={finishDay}
+                            style={{ flex: "1 1 0", minWidth: 0, maxWidth: "180px", paddingInline: "var(--space-3)" }}
+                          >
+                            <Icon name="emoji_events" />
+                            إنهاء
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--primary"
+                            onClick={() => goToEx(exIndex + 1)}
+                            style={{ flex: "1 1 0", minWidth: 0, maxWidth: "180px", paddingInline: "var(--space-3)" }}
+                          >
+                            التالي
+                            <Icon name="chevron_left" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
 
+                {isLastEx && (
                 <div className="wl-ex" style={{ marginBottom: "15px" }}>
                   <h5 className="wl-session-title">
                     <Icon name="edit_note" />
@@ -1287,150 +1243,26 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                       )}
                   </div>
                 </div>
+                )}
 
-                {/* Celebratory Finish Button */}
-                {(() => {
-                  /* `hasSessionWeights` was computed here and never consulted:
-                     finishing is gated on the cycle still being editable, not on
-                     whether any weight was typed in. */
-                  const canFinishWorkout = isSessionEditable;
-                  return (
-                    <div
-                      style={{
-                        marginTop: "36px",
-                        paddingTop: "28px",
-                        borderTop: "1px solid var(--border)",
-                        textAlign: "center",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: "14px",
-                        paddingBottom: "16px",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        disabled={!canFinishWorkout}
-                        onClick={async () => {
-                          if (!canFinishWorkout) return;
-
-                          /* This is what records the workout: a day that carries
-                             a date is done, and weights are optional. The date
-                             chosen in the picker is filed here and nowhere else,
-                             so nothing is written until this is pressed — and
-                             nothing is celebrated if the server refuses. */
-                          if (finishDate !== recorded) {
-                            const taken = await saveDate(
-                              activeCycle.id,
-                              session.id,
-                              finishDate,
-                            );
-                            if (!taken) return;
-                            setPendingDates((s) => {
-                              const next = { ...s };
-                              delete next[session.id];
-                              return next;
-                            });
-                          }
-
-                          const hasAllWeights =
-                            session && template?.exercises
-                              ? checkSessionHasAllWeights(
-                                  session.id,
-                                  template.exercises,
-                                )
-                              : false;
-                          setFinishNote(
-                            hasAllWeights
-                              ? "تم تسجيل الاوزان"
-                              : "لم يتم تسجيل الاوزان",
-                          );
-                          setCelebrationDay(activeDay);
-
-                          triggerToast(
-                            "تم إتمام وتوثيق اليوم التدريبي! 🏆",
-                            "يمكنك مراجعة وتعديل الأوزان أو الملاحظات في أي وقت.",
-                            "warning",
-                          );
-                          setShowCelebration(true);
-                        }}
-                        className={
-                          canFinishWorkout
-                            ? "dash-primary-btn wl-finish-btn"
-                            : undefined
-                        }
-                        style={{
-                          background: canFinishWorkout
-                            ? getDayAccent(activeDay)
-                            : "var(--bg3)",
-                          color: canFinishWorkout
-                            ? "var(--text-inverse)"
-                            : "var(--text-muted)",
-                          border: canFinishWorkout
-                            ? "none"
-                            : "1.5px dashed var(--border)",
-                          padding: "16px 36px",
-                          fontSize: "1.15rem",
-                          fontWeight: 800,
-                          borderRadius: "var(--radius-xl)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "14px",
-                          minWidth: "280px",
-                          cursor: !canFinishWorkout ? "not-allowed" : "pointer",
-                          opacity: !canFinishWorkout ? 0.7 : 1,
-                          boxShadow: !canFinishWorkout
-                            ? "none"
-                            : `0 8px 32px color-mix(in srgb, ${getDayAccent(activeDay)} 42%, transparent)`,
-                          transition: "background-color 0.25s ease, color 0.25s ease, opacity 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease, filter 0.25s ease",
-                        }}
-                      >
-                        <Icon
-                          name="emoji_events"
-                          style={{ fontSize: "26px" }}
-                        />
-                        <span>إنهاء اليوم التدريبي</span>
-                        <Icon name="verified" style={{ fontSize: "24px" }} />
-                      </button>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "8px",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "0.88rem",
-                            color: "var(--text-muted)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          اضغط هنا عند الانتهاء من أداء جميع التمارين
-                        </p>
-
-                        {finishNote && (
-                          <p
-                            style={{
-                              margin: 0,
-                              fontSize: "0.95rem",
-                              color:
-                                finishNote === "تم تسجيل الاوزان"
-                                  ? "var(--success-text)"
-                                  : "var(--warning-text)",
-                              fontWeight: 700,
-                            }}
-                          >
-                            {finishNote}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
+                {/* What finishing found, under the day's notes: the finish
+                    itself is the last button of the exercise bar. */}
+                {isLastEx && finishNote && (
+                  <p
+                    style={{
+                      margin: "0 0 16px",
+                      textAlign: "center",
+                      fontSize: "0.95rem",
+                      color:
+                        finishNote === "تم تسجيل الاوزان"
+                          ? "var(--success-text)"
+                          : "var(--warning-text)",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {finishNote}
+                  </p>
+                )}
               </div>
             )}
           </>

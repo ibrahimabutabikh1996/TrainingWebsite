@@ -6,6 +6,25 @@
   gap: 28px;
 }
 
+/* On a phone the plan's own cards stand on the page: the card around them was
+   a frame inside a frame. Its hover shadow (dashboard.css) and its lit ring
+   (surfaces.css) go with it — the floor is repeated so the ring rule wins. */
+@media (max-width: 640px) {
+  .dashboard-card:has(> .dpv-wrapper, > .dpv-none),
+  .dashboard-card:has(> .dpv-wrapper, > .dpv-none):hover {
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  html:root:root:root:root:root .dashboard-card:has(> .dpv-wrapper, > .dpv-none)::before {
+    display: none;
+  }
+}
+
 .dpv-none {
   margin: 0;
   padding: 40px 20px;
@@ -327,7 +346,6 @@
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--meal-accent, var(--primary)) 8%, var(--bg3));
   border: 1px dashed color-mix(in srgb, var(--meal-accent, var(--primary)) 35%, var(--border));
-  border-inline-start: 3.5px solid var(--meal-accent, var(--primary));
   display: flex;
   align-items: baseline;
   gap: 8px;
