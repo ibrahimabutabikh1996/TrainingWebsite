@@ -58,6 +58,16 @@
   color: var(--admin-on-surface);
 }
 
+/* A type's count wears that type's tone (set with the filter buttons below). */
+.ex-stat[data-cat] {
+  border-color: rgba(var(--primary-rgb), 0.3);
+  background: color-mix(in srgb, var(--primary) 10%, var(--bg2));
+}
+
+.ex-stat[data-cat] b {
+  color: var(--primary-on-tint);
+}
+
 .ex-add-btn {
   display: inline-flex;
   align-items: center;
@@ -161,7 +171,10 @@
 /* Category segmented control — categories existed in the data but there was
    no way to filter by them. */
 .ex-segment {
-  display: inline-flex;
+  /* Equal columns, each as wide as the longest word. */
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 4px;
   gap: 4px;
   border-radius: var(--radius-lg);
@@ -175,7 +188,9 @@
 
 .ex-segment button {
   padding: 8px 16px;
-  border: none;
+  /* The same width as the lit edge the chosen one gets, so choosing does not
+     widen it. */
+  border: var(--lit-w) solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
@@ -189,9 +204,54 @@
 
 .ex-segment button:hover { color: var(--text); background: var(--bg4); }
 
+/* The chosen button is set bold, and the bold word is wider. An invisible,
+   zero-height bold copy of the label holds that width at rest too, so the
+   columns stay the same size whichever button is chosen. `/ ""` keeps screen
+   readers from reading the label twice. */
+.ex-segment button::after {
+  content: attr(data-cat) / "";
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: var(--weight-bold);
+}
+
 .ex-segment button[aria-pressed="true"] {
   background: var(--primary);
   color: var(--text-inverse);
+}
+
+/* One tone per exercise type, on its filter button and on every card of that
+   type. "الكل" keeps the brand blue. The lit recipes read these four stops. */
+.ex-segment button[data-cat="مقاومة"],
+.ex-card[data-cat="مقاومة"],
+.ex-stat[data-cat="مقاومة"] {
+  --primary: var(--warning);
+  --primary-rgb: var(--warning-rgb);
+  --primary-light: var(--warning-light);
+  --primary-active: var(--warning-active);
+  --primary-on-tint: var(--warning);
+}
+
+.ex-segment button[data-cat="كارديو"],
+.ex-card[data-cat="كارديو"],
+.ex-stat[data-cat="كارديو"] {
+  --primary: var(--olive);
+  --primary-rgb: var(--olive-rgb);
+  --primary-light: var(--olive-light);
+  --primary-active: var(--olive-active);
+  --primary-on-tint: var(--olive);
+}
+
+.ex-segment button[data-cat="اطالة"],
+.ex-card[data-cat="اطالة"],
+.ex-stat[data-cat="اطالة"] {
+  --primary: var(--pink);
+  --primary-rgb: var(--pink-rgb);
+  --primary-light: var(--pink-light);
+  --primary-active: var(--pink-active);
+  --primary-on-tint: var(--pink);
 }
 
 /* The margin here was -6px, and the muscle strip below adds 8px of its own
@@ -247,6 +307,18 @@
 .ex-card:hover {
   border-color: var(--border-primary);
   box-shadow: var(--admin-card-shadow-hover);
+}
+
+/* A typed card wears its tone: a faint fill and a hairline. Colour, not
+   image — the cursor spotlight owns `background-image` on this card.
+   --border-primary is resolved on :root and stays blue, hence the rgba. */
+.ex-card[data-cat] {
+  background-color: color-mix(in srgb, var(--primary) 7%, var(--glass));
+  border-color: rgba(var(--primary-rgb), 0.22);
+}
+
+.ex-card[data-cat]:hover {
+  border-color: rgba(var(--primary-rgb), 0.45);
 }
 
 .ex-card-head {
@@ -730,6 +802,8 @@
   max-width: 100%;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  /* Every arrow press, swipe and selection comes to rest on a tile. */
+  scroll-snap-type: x mandatory;
 }
 
 .mtabs-track::-webkit-scrollbar {
@@ -750,6 +824,7 @@
   cursor: pointer;
   transition: background var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
   flex-shrink: 0;
+  scroll-snap-align: center;
 }
 
 .mtabs-tile[aria-pressed="true"] {
@@ -760,7 +835,7 @@
 }
 
 .mtabs-tile-img {
-  height: 72px;
+  height: 96px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -803,6 +878,11 @@
 @media (max-width: 640px) {
   .mtabs-nav {
     display: none;
+  }
+
+  /* Four equal columns of about 72px: "مقاومة" fits only with less padding. */
+  .ex-segment button {
+    padding-inline: 8px;
   }
 
   .mtabs-track {

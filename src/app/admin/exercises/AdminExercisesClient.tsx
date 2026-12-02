@@ -8,7 +8,7 @@ import MuscleTabs from "../components/MuscleTabs";
 import ExerciseFormModal from "./ExerciseFormModal";
 import AdminModal from "../components/AdminModal";
 import { useExercises, CATEGORIES } from "./useExercises";
-import { getEmbedUrl } from "@/lib/videoEmbed";
+import { getEmbedUrl, safeVideoUrl } from "@/lib/videoEmbed";
 import VideoPlayer from "@/components/VideoPlayer";
 import { Icon } from "@/components/Icon";
 import "../crm.css";
@@ -22,13 +22,13 @@ export default function AdminExercisesClient({
   /** False for a staff member with view only: no add, edit or delete. */
   canEdit?: boolean;
 }) {
-  /* The two hosts a Drive video comes from, opened while the page is still
+  /* The host the videos come from (R2), opened while the page is still
      being read rather than when a card is clicked. A cold DNS lookup and TLS
      handshake are a few hundred milliseconds on a phone, and they were being
      paid after the dialog had already opened — which is time spent looking at
      an empty player. */
-  preconnect("https://drive.google.com");
-  preconnect("https://drive.usercontent.google.com");
+  const videoHost = safeVideoUrl(initialExercises.find((ex) => ex.video_url)?.video_url);
+  if (videoHost) preconnect(new URL(videoHost).origin);
 
   const {
     exercises,
@@ -74,7 +74,7 @@ export default function AdminExercisesClient({
           <div className="ex-stats">
             <span className="ex-stat"><b>{exercises.length}</b> تمرين</span>
             {CATEGORIES.map((c) => (
-              <span key={c} className="ex-stat"><b>{countsByType[c] ?? 0}</b> {c}</span>
+              <span key={c} className="ex-stat" data-cat={c}><b>{countsByType[c] ?? 0}</b> {c}</span>
             ))}
             <span className="ex-stat"><b>{uniqueMuscles.length - 1}</b> عضلة</span>
           </div>
@@ -113,6 +113,7 @@ export default function AdminExercisesClient({
                 key={c}
                 onClick={() => setSelectedType(c)}
                 aria-pressed={selectedType === c}
+                data-cat={c}
               >
                 {c}
               </button>
@@ -169,7 +170,7 @@ export default function AdminExercisesClient({
             const category = ex.category || "مقاومة";
 
             return (
-              <article key={ex.id} className="ex-card">
+              <article key={ex.id} className="ex-card" data-cat={category}>
                 {/* The title has the row to itself. The two icon buttons used
                     to sit beside it and took about 78px off a name that wraps
                     to three lines on a narrow column. */}
@@ -180,7 +181,7 @@ export default function AdminExercisesClient({
                 </div>
 
                 <div className="ex-chips">
-                  <span className="ex-chip ex-chip--cat" data-cat={category}>{category}</span>
+                  <span className="ex-chip ex-chip--cat">{category}</span>
                   {muscles.map((m, i) => (
                     <span key={i} className="ex-chip">{m}</span>
                   ))}

@@ -76,6 +76,17 @@
     --warning-light: #FDE68A;
     --warning-active: #D97706;
 
+    /* Exercise-type tones (exercises.css): cardio olive, stretching pink. */
+    --olive: #A3B13B;
+    --olive-rgb: 163, 177, 59;
+    --olive-light: #D9E08F;
+    --olive-active: #7A8724;
+
+    --pink: #F472B6;
+    --pink-rgb: 244, 114, 182;
+    --pink-light: #F9A8D4;
+    --pink-active: #DB2777;
+
     /* Control sizes */
     --ctl-h-sm: 36px;
     --ctl-h-md: 44px;
