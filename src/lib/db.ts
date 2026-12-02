@@ -82,6 +82,12 @@ const createPrismaClient = () => {
     idleTimeoutMillis: 10_000,
     /* Fail a request that cannot get a connection instead of hanging on it. */
     connectionTimeoutMillis: 10_000,
+    /* Notice a connection that died while the instance was frozen, instead of
+       writing a query into it and waiting forever for an answer. */
+    keepAlive: true,
+    /* Give the connection back if a query hangs, so one stuck statement cannot
+       hold the pool's only connection and time out every request after it. */
+    query_timeout: 20_000,
   });
 
   return new PrismaClient({ adapter: new PrismaPg(pool), log: logLevels() });
