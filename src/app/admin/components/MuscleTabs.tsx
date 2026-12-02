@@ -13,18 +13,18 @@ interface MuscleTabsProps {
 
 const getMuscleImage = (muscle: string) => {
   switch (muscle) {
-    case "صدر": return "/photos/musclesPhotos/20 - Pectorals - Chest عضلات الصدر - البنج.png";
-    case "ظهر": return "/photos/musclesPhotos/07 - Latissimus Dorsi - Lats العضلة الظهرية العريضة - المجنص.png";
-    case "اكتاف": return "/photos/musclesPhotos/04 - Deltoids عضلات الكتف - العضلة الدالية.png";
-    case "ذراعين": return "/photos/musclesPhotos/17 - Biceps العضلة ذات الرأسين - البايسبس.png";
-    case "ارجل": return "/photos/musclesPhotos/14 - Quadriceps عضلات الفخذ الأمامية - الرباعية.png";
-    case "بطن": return "/photos/musclesPhotos/23 - Rectus Abdominis العضلة المستقيمة البطنية - عضلات البطن كاملة.png";
+    case "صدر": return "/photos/musclesPhotos/صدر.webp";
+    case "ظهر": return "/photos/musclesPhotos/ظهر.webp";
+    case "اكتاف": return "/photos/musclesPhotos/اكتاف.webp";
+    case "ذراعين": return "/photos/musclesPhotos/ذراعين.webp";
+    case "ارجل": return "/photos/musclesPhotos/ارجل.webp";
+    case "بطن": return "/photos/musclesPhotos/بطن.webp";
     case "فيديوهات توضيحية": return "/photos/musclesPhotos/25 - VIdeos فديوهات توضيحية.png";
     case "منزلي بدون معدات": return "/photos/musclesPhotos/24 - Home Workout منزلي بدون معدات.png";
-    case "خشونة الركبة": return "/photos/musclesPhotos/26 - خشونة الركبة.png";
+    case "خشونة الركبة": return "/photos/musclesPhotos/خشونة الركبة.webp";
     case "كل التمارين":
     default:
-      return "/photos/musclesPhotos/27 - كل عضلات الجسم.png";
+      return "/photos/musclesPhotos/كل التمارين.webp";
   }
 };
 
@@ -50,15 +50,20 @@ const getMuscleImage = (muscle: string) => {
 export default function MuscleTabs({ uniqueMuscles, selectedMuscle, onSelect }: MuscleTabsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Smooth unless the user has asked their system for less motion.
+  const motion = (): ScrollBehavior =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+  // A page is most of what is visible; the track's snap settles it on a tile.
   const scrollLeft = () => {
     if (scrollRef.current) {
-      scrollRef.current.scrollBy({ left: -250, behavior: "smooth" });
+      scrollRef.current.scrollBy({ left: -scrollRef.current.clientWidth * 0.8, behavior: motion() });
     }
   };
 
   const scrollRight = () => {
     if (scrollRef.current) {
-      scrollRef.current.scrollBy({ left: 250, behavior: "smooth" });
+      scrollRef.current.scrollBy({ left: scrollRef.current.clientWidth * 0.8, behavior: motion() });
     }
   };
 
@@ -74,7 +79,11 @@ export default function MuscleTabs({ uniqueMuscles, selectedMuscle, onSelect }: 
           return (
             <button
               key={muscle}
-              onClick={() => onSelect(muscle)}
+              onClick={(e) => {
+                onSelect(muscle);
+                // Bring the chosen tile to the middle; "nearest" keeps the page still.
+                e.currentTarget.scrollIntoView({ behavior: motion(), inline: "center", block: "nearest" });
+              }}
               aria-pressed={isSelected}
               className="mtabs-tile"
             >
