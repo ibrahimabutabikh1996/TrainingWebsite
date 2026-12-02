@@ -23,6 +23,7 @@ export default async function AdminExercisesPage() {
         name_ar: true,
         target_muscle: true,
         video_url: true,
+        drive_url: true,
         notes: true,
         category: true,
       },
@@ -32,6 +33,7 @@ export default async function AdminExercisesPage() {
       name_ar: ex.name_ar,
       target_muscle: ex.target_muscle ?? null,
       video_url: ex.video_url ?? null,
+      drive_url: ex.drive_url ?? null,
       notes: ex.notes ?? null,
       category: ex.category ?? null,
     }));

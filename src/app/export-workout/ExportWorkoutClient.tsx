@@ -65,6 +65,8 @@ interface ExportWorkoutClientProps {
   goal: string;
   days: Day[];
   videoMap: Record<string, string>;
+  /** Google Drive link per exercise — what the PDF links to. */
+  driveMap?: Record<string, string>;
   muscleMap?: Record<string, string>;
   courseId?: string | null;
   cycleId?: string | null;
@@ -79,6 +81,7 @@ export default function ExportWorkoutClient({
   goal,
   days,
   videoMap,
+  driveMap = {},
   muscleMap = {},
   courseId,
   cycleId,
@@ -595,7 +598,8 @@ export default function ExportWorkoutClient({
                                   {items.map((item, itemIdx) => {
                                     const itemReps = asReps(item.reps);
                                     const itemSetCount = item.sets ?? itemReps.length ?? 3;
-                                    const itemVideo = item.video_url || videoMap[item.refId || ""] || videoMap[item.name_ar || ""] || "";
+                                    const itemPlayed = item.video_url || videoMap[item.refId || ""] || videoMap[item.name_ar || ""] || "";
+                                    const itemVideo = driveMap[itemPlayed] || driveMap[item.refId || ""] || driveMap[item.name_ar || ""] || itemPlayed;
                                     return (
                                       <tr key={`${exIdx}-${itemIdx}`} style={{ height: rowHeight, background: "rgba(255, 222, 222, 0.5)" }}>
                                         <td style={{ fontWeight: 800, color: "#475569", height: rowHeight, padding: cellPad, fontSize: fontSize }}>{exIdx + 1}.{itemIdx + 1}</td>
@@ -674,7 +678,8 @@ export default function ExportWorkoutClient({
                                 ? String(ex.reps).split(/[-–,،]/).map((x) => x.trim()).filter(Boolean)
                                 : ["10"];
                             const setCount = ex.sets ?? repsArr.length ?? 3;
-                            const videoUrl = ex.video_url || videoMap[ex.refId || ""] || videoMap[ex.name_ar || ""] || "";
+                            const playedUrl = ex.video_url || videoMap[ex.refId || ""] || videoMap[ex.name_ar || ""] || "";
+                            const videoUrl = driveMap[playedUrl] || driveMap[ex.refId || ""] || driveMap[ex.name_ar || ""] || playedUrl;
 
                             return (
                               <tr key={exIdx} style={{ height: rowHeight }}>

@@ -113,6 +113,38 @@ export async function r2List(prefix: string): Promise<{ objects: R2Object[]; tru
   };
 }
 
+/** The first `length` bytes of an object — enough to tell what it is without
+ *  pulling a whole video into memory. */
+export function r2GetHead(key: string, length: number): Promise<Response> {
+  return client.fetch(objectUrl(key), { headers: { Range: `bytes=0-${length - 1}` } });
+}
+
+/** An object's size in bytes, or null when it is not there. */
+export async function r2Size(key: string): Promise<number | null> {
+  const response = await client.fetch(objectUrl(key), { method: "HEAD" });
+  return response.ok ? Number(response.headers.get("content-length") ?? 0) : null;
+}
+
+/** Copies an object inside the bucket, server side, with a new type and cache
+ *  policy — so a large file is never read through this app to be moved. */
+export async function r2Copy(
+  fromKey: string,
+  toKey: string,
+  contentType: string,
+  cacheControl: string
+): Promise<{ error: string | null }> {
+  const response = await client.fetch(objectUrl(toKey), {
+    method: "PUT",
+    headers: {
+      "x-amz-copy-source": `/${BUCKET}/${encodeKey(fromKey)}`,
+      "x-amz-metadata-directive": "REPLACE",
+      "Content-Type": contentType,
+      "Cache-Control": cacheControl,
+    },
+  });
+  return { error: response.ok ? null : `R2 COPY ${fromKey} → ${toKey} answered ${response.status}` };
+}
+
 export function r2PublicUrl(key: string): string {
   return `${PUBLIC_URL}/${encodeKey(key)}`;
 }

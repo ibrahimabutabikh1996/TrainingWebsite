@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Exercise } from "@/types/admin";
 import AdminModal from "../components/AdminModal";
 import { CATEGORIES, type ExerciseFormValues } from "./useExercises";
+import { uploadExerciseVideo } from "./uploadExerciseVideo";
 import { Icon } from "@/components/Icon";
 import { CustomSelect } from "@/components/CustomSelect";
+import VideoPlayer from "@/components/VideoPlayer";
 import "./exercises.css";
 
 type ExerciseFormModalProps = {
@@ -21,6 +23,7 @@ const EMPTY: ExerciseFormValues = {
   target_muscles: [],
   category: "مقاومة",
   video_url: "",
+  drive_url: "",
   notes: "",
 };
 
@@ -44,12 +47,26 @@ export default function ExerciseFormModal({
             : [],
           category: editingEx.category || "مقاومة",
           video_url: editingEx.video_url || "",
+          drive_url: editingEx.drive_url || "",
           notes: editingEx.notes || "",
         }
       : EMPTY
   );
   const [customMuscle, setCustomMuscle] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  /* The video goes to R2 the moment it is chosen, filed under the first muscle
+     picked; the form keeps only the address it comes back with. */
+  const handleVideoFile = async (file: File | undefined) => {
+    if (!file) return;
+    setIsUploading(true);
+    const url = await uploadExerciseVideo(file, formData.target_muscles[0] ?? "", formData.name_ar);
+    setIsUploading(false);
+    if (fileInput.current) fileInput.current.value = "";
+    if (url) setFormData((prev) => ({ ...prev, video_url: url }));
+  };
 
   const toggleMuscle = (muscle: string) =>
     setFormData((prev) => ({
@@ -85,8 +102,8 @@ export default function ExerciseFormModal({
     ...formData.target_muscles.filter((m) => !knownMuscles.includes(m)),
   ];
 
-  const videoLooksWrong =
-    formData.video_url.trim() !== "" && !/^https?:\/\//i.test(formData.video_url.trim());
+  const driveLooksWrong =
+    formData.drive_url.trim() !== "" && !/^https?:\/\//i.test(formData.drive_url.trim());
 
   /* 760px matches the source picker, so the dialogs read as one system. The
      muscle chips are a wrapping grid and 620 broke them across more rows than
@@ -107,7 +124,7 @@ export default function ExerciseFormModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving}
+            disabled={isSaving || isUploading}
             className="ex-modal-btn ex-modal-btn--primary"
           >
             {isSaving ? (
@@ -199,21 +216,56 @@ export default function ExerciseFormModal({
           </div>
 
           <div className="ex-field">
-            <label htmlFor="ex-video">رابط فيديو التمرين</label>
+            <label htmlFor="ex-drive">رابط Drive (يظهر في ملف PDF فقط)</label>
             <input
-              id="ex-video"
+              id="ex-drive"
               type="url"
               dir="ltr"
-              value={formData.video_url}
-              onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
-              placeholder="https://youtube.com/..."
+              value={formData.drive_url}
+              onChange={(e) => setFormData({ ...formData, drive_url: e.target.value })}
+              placeholder="https://drive.google.com/..."
             />
-            {videoLooksWrong && (
+            {driveLooksWrong && (
               <span className="ex-field-hint error">
                 يجب أن يبدأ الرابط بـ https://
               </span>
             )}
           </div>
+        </div>
+
+        <div className="ex-field">
+          <label htmlFor="ex-video-file">فيديو التمرين (يُعرض داخل النظام)</label>
+          {formData.video_url && (
+            <VideoPlayer key={formData.video_url} url={formData.video_url} title={formData.name_ar} preload="metadata" maxHeight="40vh" />
+          )}
+          <input
+            id="ex-video-file"
+            ref={fileInput}
+            type="file"
+            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+            hidden
+            onChange={(e) => handleVideoFile(e.target.files?.[0])}
+          />
+          <div className="ex-custom-row">
+            <button
+              type="button"
+              className="ex-custom-btn"
+              onClick={() => fileInput.current?.click()}
+              disabled={isUploading}
+            >
+              {isUploading ? (
+                <span className="ex-spinner" aria-hidden="true" />
+              ) : (
+                <Icon name="upload" style={{ fontSize: 18 }} />
+              )}
+              {isUploading ? "جاري رفع الفيديو..." : formData.video_url ? "استبدال الفيديو" : "رفع فيديو"}
+            </button>
+          </div>
+          <span className="ex-field-hint">
+            {formData.target_muscles.length > 0
+              ? `يُحفظ في مجلد «${formData.target_muscles[0]}» — mp4 أو mov أو webm، حتى 150 ميغابايت`
+              : "اختر العضلة أولاً ليُحفظ الفيديو في مجلدها — mp4 أو mov أو webm، حتى 150 ميغابايت"}
+          </span>
         </div>
 
         <div className="ex-field">

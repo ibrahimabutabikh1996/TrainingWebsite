@@ -23,6 +23,8 @@ export type Exercise = {
   name_ar: string;
   target_muscle: string | null;
   video_url: string | null;
+  /** The Google Drive link printed in the PDF; the site plays `video_url`. */
+  drive_url?: string | null;
   notes: string | null;
   category: string | null;
 };

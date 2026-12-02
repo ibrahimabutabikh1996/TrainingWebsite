@@ -52,10 +52,10 @@ export default function AdminCoursesClient({
    *  printed, not created, copied, assigned, edited or deleted. */
   canEdit?: boolean,
 }) {
-  /* Same two hosts the exercise library opens early, for the same reason: the
+  /* Same video host the exercise library opens early, for the same reason: the
      player here is one click away from a course the coach is already reading. */
-  preconnect("https://drive.google.com");
-  preconnect("https://drive.usercontent.google.com");
+  const videoHost = safeVideoUrl(Object.values(exerciseVideos ?? {})[0]);
+  if (videoHost) preconnect(new URL(videoHost).origin);
 
   const router = useRouter();
   /* Only the id is held in state. Keeping the whole course object meant the

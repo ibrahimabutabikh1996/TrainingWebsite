@@ -603,6 +603,8 @@ model exercises {
   name_ar       String
   target_muscle String?
   video_url     String?
+  /// Google Drive link printed in the PDF only; the site plays video_url (R2).
+  drive_url     String?
   notes         String?
   created_at    DateTime? @default(now()) @db.Timestamptz(6)
   category      String?   @default("مقاومة")

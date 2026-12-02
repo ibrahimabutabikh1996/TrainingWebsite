@@ -41,6 +41,8 @@ function exerciseFields(data: unknown) {
     name_ar: stripHamzas(text(d.name_ar, MAX_NAME)) || "",
     target_muscle: stripHamzas(text(d.target_muscle, MAX_SHORT)) || null,
     video_url: safeVideoUrl(d.video_url),
+    /* Printed in the PDF only; the site plays `video_url`, from R2. */
+    drive_url: safeVideoUrl(d.drive_url),
     notes: text(d.notes, MAX_NOTES),
     category: stripHamzas(text(d.category, MAX_SHORT)) || "مقاومة",
   };

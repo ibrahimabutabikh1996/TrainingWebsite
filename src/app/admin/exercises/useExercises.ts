@@ -12,6 +12,7 @@ export interface ExerciseFormValues {
   target_muscles: string[];
   category: string;
   video_url: string;
+  drive_url: string;
   notes: string;
 }
 
@@ -123,6 +124,7 @@ export function useExercises(initialExercises: Exercise[]) {
         name_ar: formData.name_ar.trim(),
         category: formData.category,
         video_url: formData.video_url.trim() || null,
+        drive_url: formData.drive_url.trim() || null,
         notes: formData.notes.trim() || null,
         target_muscle: formData.target_muscles.join(", "),
       };

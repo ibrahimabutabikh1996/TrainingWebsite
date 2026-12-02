@@ -1,35 +1,23 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { driveFileId, drivePosterUrl, getEmbedUrl, isDirectMediaUrl, safeVideoUrl } from "@/lib/videoEmbed";
+import { getEmbedUrl, isDirectMediaUrl, safeVideoUrl } from "@/lib/videoEmbed";
 import { Icon } from "@/components/Icon";
 import "./VideoPlayer.css";
 
 /**
  * The exercise library's video preview.
  *
- * What this replaces was a bare `<iframe>` pointed at Drive's `/preview`
- * viewer over a `background: #000`. Three things came out of that: the viewer
- * is an application, so it is slow to start; it is an application that can
- * decline to run, so the preview sometimes never appeared at all; and until it
- * did, the black ground behind it was the whole of what a coach saw.
+ * Exercise videos live in R2 and play in the browser's own `<video>` element —
+ * no viewer application, no script, seeking is native. Google Drive is not
+ * played anywhere in the site; its link survives only in the PDF.
  *
- * So the order here is: the still first, then whichever player can show it.
- *
- *   1. A Drive thumbnail is one small image and lands almost immediately, so
- *      the frame is never empty. This is the black screen's replacement, and it
- *      is shown under both of the routes below.
- *   2. A link to a media file plays in the browser's own `<video>` element —
- *      no viewer, no script, seeking is native.
- *   3. Everything else is framed, which for a Drive file means Drive's viewer.
- *
- * A Drive file does NOT take route 2, however much it looks like it should:
- * Google serves those bytes with a Cross-Origin-Resource-Policy that forbids
- * another site from loading them. The note above `drivePosterUrl` in
- * @/lib/videoEmbed has the detail, including why the address tests clean from
- * a terminal. An earlier version of this component tried route 2 for Drive and
- * fell back when it failed, which cost a round trip before the frame it was
- * always going to need could start.
+ *   1. Before the player is asked for, the still is the video's own first
+ *      frame: a `<video>` that loads metadata only, pointed a tenth of a second
+ *      in (`#t=0.1`, which iOS needs before it paints a frame at all).
+ *   2. A media file then plays in place.
+ *   3. Anything that is not a media file — a link pasted before the move — is
+ *      framed, as it always was.
  *
  * `preload` is the one thing a caller needs to decide, because it depends on
  * how many of these are on the screen at once — see the prop.
@@ -55,13 +43,11 @@ export default function VideoPlayer({
    *  in workout-log.css. */
   maxHeight?: string;
   /** يُظهر الصورة المصغّرة وزر تشغيل فقط، ولا يُحمَّل المشغّل إلا عند لمس
-   *  الفيديو نفسه. للقائمة التي فيها فيديو تحت كل تمرين: كل مشغّل Drive
-   *  تطبيق كامل، وتراكمها على الهاتف يُسقط الصفحة لنفاد الذاكرة. */
+   *  الفيديو نفسه. للقائمة التي فيها فيديو تحت كل تمرين، حتى لا تُحمَّل
+   *  كل الفيديوهات معاً على الهاتف. */
   deferFrame?: boolean;
 }) {
   const embedUrl = getEmbedUrl(url);
-  const fileId = driveFileId(url);
-  const poster = fileId ? drivePosterUrl(fileId) : null;
 
   /* A media file is the one thing that can go straight into a `<video>`. */
   const directUrl = isDirectMediaUrl(url) ? safeVideoUrl(url) : null;
@@ -76,30 +62,14 @@ export default function VideoPlayer({
   const [aspect, setAspect] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  /* The still is measured rather than merely displayed, because it is the only
-     thing that knows the shape of a Drive video before Drive's viewer has
-     started — the thumbnail comes back at the clip's own dimensions. These are
-     filmed on a phone and are overwhelmingly portrait, so a 16/9 frame spent
-     most of itself on bars beside the exercise.
-
-     Loaded through its own Image rather than off the <img> below: that element
-     lives inside the loading overlay and is gone the moment the player is
-     ready, which on a cached frame can be before its load event is handled.
-     Both ask for the same address, so this costs no second request. */
-  useEffect(() => {
-    if (!poster) return;
-    let live = true;
-    const img = new Image();
-    img.onload = () => {
-      if (live && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        setAspect(img.naturalWidth / img.naturalHeight);
-      }
-    };
-    img.src = poster;
-    return () => {
-      live = false;
-    };
-  }, [poster]);
+  /* The still is measured as well as shown: these clips are filmed on a phone
+     and are overwhelmingly portrait, so a 16/9 frame spent most of itself on
+     bars beside the exercise. */
+  const measure = (el: HTMLVideoElement) => {
+    if (el.videoWidth > 0 && el.videoHeight > 0) {
+      setAspect(el.videoWidth / el.videoHeight);
+    }
+  };
 
   /* A stalled request is the case an `error` event does not cover: no bytes,
      no failure, no end to the waiting. Eight seconds with `readyState` still
@@ -126,8 +96,8 @@ export default function VideoPlayer({
    * 16/9 for every clip, whatever shape it was filmed in, is still the default
    * and still the deliberate trade: the library is filmed on a phone and is
    * portrait — six clips sampled from `exercises.video_url` measured 640x1138
-   * each — so a uniform frame letterboxes them, Drive's viewer doing it for a
-   * Drive file and `object-fit: contain` for a media file. That buys one frame
+   * each — so a uniform frame letterboxes them, with `object-fit: contain`.
+   * That buys one frame
    * size across the panel and the dashboard, and the alternative, filling the
    * width, is only reachable by cropping away two thirds of a portrait frame.
    *
@@ -160,7 +130,18 @@ export default function VideoPlayer({
           onClick={() => setStarted(true)}
           aria-label={title ? `تشغيل فيديو ${title}` : "تشغيل الفيديو"}
         >
-          {poster && <img className="vp-poster" src={poster} alt="" aria-hidden="true" />}
+          {directUrl && (
+            <video
+              className="vp-poster"
+              src={`${directUrl}#t=0.1`}
+              preload="metadata"
+              muted
+              playsInline
+              aria-hidden="true"
+              tabIndex={-1}
+              onLoadedMetadata={(e) => measure(e.currentTarget)}
+            />
+          )}
           <span className="vp-play" aria-hidden="true">
             <Icon name="play_circle" />
           </span>
@@ -182,18 +163,17 @@ export default function VideoPlayer({
         <video
           ref={videoRef}
           className="vp-media"
-          src={directUrl!}
-          poster={poster ?? undefined}
+          /* `#t=0.1` so the frame shown before play is the video's own, on iOS
+             too, which otherwise paints nothing until it plays. */
+          src={`${directUrl!}#t=0.1`}
           title={title}
           controls
           playsInline
+          /* Only where the viewer already tapped the still to get here. */
+          autoPlay={deferFrame}
           preload={preload}
           onLoadedMetadata={(e) => {
-            /* A media file has no thumbnail to measure, so it says so itself. */
-            const el = e.currentTarget;
-            if (el.videoWidth > 0 && el.videoHeight > 0) {
-              setAspect(el.videoWidth / el.videoHeight);
-            }
+            measure(e.currentTarget);
             setReady(true);
           }}
           onError={() => {
@@ -208,7 +188,6 @@ export default function VideoPlayer({
           controls reachable underneath it. */}
       {started && !ready && (
         <div className="vp-loading">
-          {poster && <img className="vp-poster" src={poster} alt="" aria-hidden="true" />}
           <span className="vp-spinner" role="status" aria-label="جاري تحميل الفيديو" />
         </div>
       )}

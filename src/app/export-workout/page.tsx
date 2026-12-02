@@ -242,14 +242,22 @@ export default async function ExportWorkoutPage({
 
   // Build video and muscle lookup maps
   const allExercises = await prisma.exercises.findMany({
-    select: { id: true, name_ar: true, video_url: true, target_muscle: true },
+    select: { id: true, name_ar: true, video_url: true, drive_url: true, target_muscle: true },
   });
   const videoMap: Record<string, string> = {};
+  /* The PDF links to Google Drive, never to the R2 copy the site plays. Keyed by
+     the R2 address a programme row carries, and by id and name as above. */
+  const driveMap: Record<string, string> = {};
   const muscleMap: Record<string, string> = {};
   allExercises.forEach((e) => {
     if (e.video_url) {
       videoMap[e.id] = e.video_url;
       if (e.name_ar) videoMap[e.name_ar] = e.video_url;
+    }
+    if (e.drive_url) {
+      driveMap[e.id] = e.drive_url;
+      if (e.name_ar) driveMap[e.name_ar] = e.drive_url;
+      if (e.video_url) driveMap[e.video_url] = e.drive_url;
     }
     if (e.target_muscle) {
       muscleMap[e.id] = e.target_muscle;
@@ -267,6 +275,7 @@ export default async function ExportWorkoutPage({
       goal={goal}
       days={rawDays}
       videoMap={videoMap}
+      driveMap={driveMap}
       muscleMap={muscleMap}
       courseId={courseId}
       cycleId={cycleId}

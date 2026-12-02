@@ -149,6 +149,15 @@ export const CMS_MEDIA_RULE: UploadRule = {
   maxTotalBytes: 50 * MB,
 };
 
+/** An exercise's video, uploaded by the coach and played from R2. Larger than
+ *  the content manager's ceiling: the library's own clips reach 91 MB. */
+export const EXERCISE_VIDEO_RULE: UploadRule = {
+  allowed: ["mp4", "quicktime", "webm"],
+  maxBytes: 150 * MB,
+  maxFiles: 1,
+  maxTotalBytes: 150 * MB,
+};
+
 export type UploadCheck =
   | { ok: true; file: DetectedFile; bytes: Buffer }
   | { ok: false; error: string };
