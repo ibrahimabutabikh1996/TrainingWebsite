@@ -1,23 +1,10 @@
 /* --- CMS Client Design System & Layout --- */
 
-/* The content manager scrolls its content pane, not the shell.
- *
- * Everywhere else in the panel `.admin-main-content` is the scroller and the
- * page just grows inside it. Here that meant the tab strip had to be `sticky`
- * with an opaque ground under it, because content ran underneath — and an
- * opaque ground is exactly what hid the page's own glow and left the head
- * reading as a flat rectangle two shades darker than everything around it.
- *
- * Turning the pane into the scroller removes the cause rather than the symptom:
- * nothing passes behind the head any more, so the head needs no ground, no
- * `z-index` and no `position` at all. It is simply the first row of a column
- * whose second row scrolls.
- *
- * The chain has to carry a definite height the whole way down, which is what
- * these four rules are: shell → container → layout → pane. `min-height: 0` on
- * each flex item is the part that is easy to miss — without it a flex item
- * refuses to shrink below its content, the pane never gets a bounded height,
- * and the scrollbar reappears on the shell instead. */
+/* The content manager fills the shell and never scrolls it: the page is framed
+ * in whatever height is left under the bar, and the settings scroll inside
+ * their own window. The chain has to carry a definite height the whole way
+ * down — shell, container, stage — and `min-height: 0` on each flex item is
+ * what lets it shrink to fit. */
 /* `:has()` rather than a blanket rule, because `.admin-main-content` is the
    shell for every screen in the panel and the others still want it to scroll.
    A percentage height was tried first and does not resolve here — the shell is
@@ -53,18 +40,6 @@
   to { opacity: 1; /* minimal: no transform */ }
 }
 
-/* --- Header Row ---
-   A working screen, not a landing one: the title is here to say where you are,
-   and at clamp(28px, 4vw, 40px) with a 32px tail it was spending ~80px of every
-   viewport doing it, above a tab strip that then spent 58px more. */
-.cms-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
-  gap: 16px;
-}
-
 .cms-header-title {
   margin: 0;
   color: var(--text);
@@ -86,16 +61,6 @@
   max-width: 62ch;
 }
 
-/* --- CMS Split Layout --- */
-.cms-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: stretch;
-  flex: 1;
-  min-height: 0;
-}
-
 /* Tab strip — the arrows, the track, and the tabs inside it.
  *
  * The track is `.diet-segment` to the value: 4px of padding, 4px between
@@ -103,29 +68,13 @@
  * than two. It used to carry a tint *and* a 3px underline at once, on a 12px
  * track, which is what made the bar read as heavy beside the segmented
  * controls on every other panel screen.
- *
- * The sticky offset moved to the wrapper so the arrows travel with the tabs;
- * that wrapper is now `.cms-head`, below. */
-
-/* The page title and the tab strip. The first row of the column — it does not
-   move because nothing scrolls it, not because it is pinned.
-
-   It carried `position: sticky`, `top: 0`, `z-index: 40`, a `background` and a
-   pseudo-element painting the shell's top padding. All five existed to survive
-   content passing underneath. The pane owns the scrolling now, so nothing does,
-   and every one of them is gone — including the ground, which is the point:
-   measured, it was rendering `rgb(10,18,26)` against a page rendering
-   `rgb(12,19,27)`, a flat patch two shades darker where it covered the glow
-   from `.admin-layout-wrapper::before`. With no ground the glow simply shows
-   through, exactly as it does everywhere else. */
+ */
 .cms-tabs {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Static now — the wrapper above carries the sticky, the offset and the
-     ground. Two sticky boxes nested inside one another would pin at the same
-     line and draw over each other. */
-  padding-block: 4px;
+  flex: none;
+  padding: var(--space-4) var(--space-6) 0;
 }
 
 .cms-sidebar {
@@ -215,17 +164,14 @@
   color: var(--text-inverse);
 }
 
-/* Content Container Pane */
+/* The settings window's body, scrolling under its tabs. */
 .cms-content-pane {
   flex: 1;
   /* The scroller. `min-height: 0` is what lets it be one: a flex item's
-     automatic minimum is its content, so without this it grows to fit the form
-     and hands the overflow back to the shell. */
+     automatic minimum is its content. */
   min-height: 0;
   overflow-y: auto;
-  /* Complete all-around buffer to eliminate sharp clipping boundaries during hover animations without affecting layout dimensions */
-  margin: -16px -22px -24px -22px;
-  padding: 16px 22px 24px 22px;
+  padding: var(--space-4) var(--space-6);
 }
 
 /* --- Section Cards --- */
@@ -650,30 +596,6 @@
   animation: spin 0.8s linear infinite;
 }
 
-/* --- Sticky Bottom Footer Actions --- */
-/* Pinned to the bottom of the viewport. As a static block it sat at the end of
-   the document — on the membership tab that put "save" ~5000px down, so every
-   edit meant scrolling the full page to commit it. */
-/* Static until there is something to save — see `.is-pinned` below. */
-.cms-footer {
-  position: static;
-  bottom: 0;
-  z-index: 60;
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--admin-radius);
-  background: color-mix(in srgb, var(--bg2) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--elev-2);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 /* Unsaved-changes indicator, pushed to the opposite end of the bar. */
 .cms-dirty {
   display: inline-flex;
@@ -703,48 +625,6 @@
   font-weight: 600;
   color: var(--text-muted);
 }
-
-/*
- * The bar is sticky, so every row it grows by is a row of the form permanently
- * covered while scrolling. Its three items need 425px at the default button
- * padding, but the content pane is only ~414px once the 260px sidebar and the
- * page gutters are taken out of a 800px viewport — an 11px overflow that pushed
- * the save button onto a second row and doubled the bar to 150px.
- *
- * Trimming the horizontal padding here (the bar is the one place these buttons
- * sit three-across) buys ~32px and keeps it to a single row. A container query
- * would express the real dependency — pane width, not viewport width — but
- * `container-type` brings layout containment with it, which would make
- * .cms-container a containing block for the two `position: fixed`
- * .cms-modal-overlay elements nested inside it and trap them mid-page.
- */
-.cms-footer .cms-btn-primary,
-.cms-footer .cms-btn-secondary {
-  padding: 12px 20px;
-}
-
-/* The bar follows the coach only while it has something to offer. Saved, it is
-   one disabled button and a line of text, and it was holding 89px of every
-   screen for them — a fifth of a 1080px viewport once the nav bar and the tabs
-   have taken theirs, and near a third at 768px. Dirty, it is the one control
-   that matters, and it rides up so saving is never a scroll away. */
-.cms-footer.is-pinned {
-  position: sticky;
-}
-
-/* Keeps a field that's focused near the end of the form from being scrolled to
-   underneath the bar — which can only happen while the bar is pinned. Scoped to
-   the CMS, the only admin page with one. */
-.admin-main-content:has(.cms-footer.is-pinned) {
-  scroll-padding-block-end: 120px;
-}
-
-@media (max-width: 640px) {
-  .cms-footer { padding: 12px 14px; }
-  .cms-footer .cms-btn-primary,
-  .cms-footer .cms-btn-secondary { flex: 1; justify-content: center; }
-}
-
 
 /* ─── Touch ───────────────────────────────────────────────────────────────
    Sizes only, gated on the pointer rather than the width — a phone turned into
@@ -1091,23 +971,9 @@
     min-width: 100%;
   }
 
-  /* The hover buffer above bleeds 22px past this pane on each side, which the
-     shell's 40px of desktop padding swallows. On a phone the shell only has
-     12px, so the other 10px went past the edge and `.admin-main-content`
-     scrolled sideways at every width from 320 to 768. Matching the bleed to
-     the padding that is actually there keeps the buffer and loses the bar. */
+  .cms-tabs,
   .cms-content-pane {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    /* The same buffer at the bottom is a different matter from the sides. It is
-       a NEGATIVE 24px, so the pane hangs 24px below `.cms-container` — which is
-       the box that was carefully sized to stop above the bar — and the last
-       field ends up inside the fade that sits over the bar's approach, dimmed
-       for no reason a reader can see. The buffer exists to keep hover
-       animations from clipping, and there are no hover animations on a touch
-       screen, so on a phone the bottom edge simply lines up with its container
-       again. The three other sides keep theirs. */
-    margin-bottom: 0;
+    padding-inline: var(--space-4);
   }
 }
 
@@ -1756,23 +1622,26 @@
   }
 }
 
-/* ─── The page beside the panel ──────────────────────────────────────────
-   The content manager is the home page itself, framed, with the fields in a
-   panel beside it. The panel is the column every rule above was written for —
-   head, scrolling pane, footer — at a fixed share of the width; the frame takes
-   the rest. See `.cms-stage-frame` for how the page is drawn at a real width. */
-.cms-workspace {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: var(--space-4);
+/* A card opened by its own pen is alone in the row. */
+.cms-pricing-grid--scroll > .cms-pricing-card:only-child {
+  flex: 1 1 auto;
 }
 
-.cms-workspace > .cms-layout {
-  flex: 0 0 clamp(360px, 34%, 480px);
-  min-width: 0;
+/* Every tab in view at once where there is room for the rows; a phone keeps the
+   one sliding strip. */
+@media (min-width: 769px) {
+  .cms-sidebar {
+    flex-wrap: wrap;
+  }
+
+  .cms-tab-nav {
+    display: none;
+  }
 }
 
+/* ─── The page itself ────────────────────────────────────────────────────
+   The content manager is the home page, framed across the whole screen under
+   one bar. See `.cms-stage-frame` for how the page is drawn at a real width. */
 .cms-stage {
   flex: 1;
   min-width: 0;
@@ -1790,6 +1659,12 @@
   flex-wrap: wrap;
 }
 
+.cms-stage-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .cms-stage-hint {
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
@@ -1803,7 +1678,8 @@
   flex-wrap: wrap;
 }
 
-.cms-stage-tools .cms-stage-open {
+.cms-stage-tools .cms-btn-primary,
+.cms-stage-tools .cms-btn-secondary {
   padding: 8px 14px;
   font-size: var(--text-sm);
 }
@@ -1852,13 +1728,12 @@
   100% { box-shadow: 0 0 0 3px transparent; }
 }
 
-/* The footer's left-hand line: where the edits are, and the way back. */
+/* Where the edits are, and the way back. */
 .cms-footer-status {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
-  margin-inline-end: auto;
 }
 
 .cms-footer-status .cms-dirty,
@@ -1882,49 +1757,4 @@
   height: 8px;
   border-radius: var(--radius-circle);
   background: var(--primary);
-}
-
-.cms-discard-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: color var(--dur) var(--ease);
-}
-
-.cms-discard-btn:hover:not(:disabled) {
-  color: var(--error-text);
-}
-
-.cms-discard-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* Only below a laptop, where the two cannot sit side by side. */
-.cms-view-switch {
-  display: none;
-}
-
-@media (max-width: 1024px) {
-  .cms-view-switch {
-    display: inline-flex;
-    align-self: flex-start;
-    margin-bottom: var(--space-3);
-  }
-
-  .cms-workspace > .cms-layout {
-    flex: 1 1 auto;
-  }
-
-  .cms-workspace[data-view="site"] > .cms-layout,
-  .cms-workspace[data-view="fields"] > .cms-stage {
-    display: none;
-  }
 }

@@ -26,7 +26,7 @@ html.cms-inline-editing [data-i18n][contenteditable]:focus {
   background-color: rgba(var(--primary-rgb), 0.08);
 }
 
-/* Photos open their field in the panel beside the frame. */
+/* Photos open their field in the settings window. */
 html.cms-inline-editing img[id$="-img-el"] {
   cursor: pointer;
   outline: 2px dashed transparent;
@@ -44,4 +44,56 @@ html.cms-inline-editing img[id$="-img-el"]:hover {
   html.cms-inline-editing img[id$="-img-el"] {
     outline-color: rgba(var(--primary-rgb), 0.35);
   }
+}
+
+/* The pens — one on each section, one on each plan or offer card. Placed by
+ * `useInlineEditor`. `--info` rather than `--primary`: the cards and the store
+ * section repaint `--primary` in their own colour, and a pen that changed
+ * colour from place to place would not read as the same control. */
+html.cms-inline-editing .cms-pen {
+  position: absolute;
+  top: var(--space-3);
+  inset-inline-end: var(--space-3);
+  /* Above the notice a switched-off card is covered with (150) — that card is
+     turned back on from this very pen. */
+  z-index: 160;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--info);
+  color: var(--text-inverse);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  box-shadow: var(--elev-2);
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+
+html.cms-inline-editing .cms-pen.is-section {
+  top: var(--space-6);
+  inset-inline-end: var(--space-6);
+  width: auto;
+  padding-inline: var(--space-4);
+}
+
+/* Clear of the site's own bar, which is fixed over the top of the hero. */
+html.cms-inline-editing #home > .cms-pen {
+  top: 88px;
+}
+
+html.cms-inline-editing .cms-pen:hover {
+  background: var(--text);
+}
+
+html.cms-inline-editing .cms-pen svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
 }

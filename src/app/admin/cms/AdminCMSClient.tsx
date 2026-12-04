@@ -26,6 +26,7 @@ import {
   type PlanRow,
 } from "@/lib/planCards";
 import { STORE_PROMO_TEXTS, STORE_PROMO_PRODUCT_KEYS, STORE_PROMO_DEFAULT_SLUGS } from "@/lib/storePromo";
+import AdminModal from "../components/AdminModal";
 import "./cms.css";
 
 const DEFAULT_TEXTS: Record<string, string> = {
@@ -930,7 +931,25 @@ const TestimonialsEditor = () => {
   );
 };
 
-/* Which tab edits which section of the page, both ways: a click in the frame
+const TABS = [
+  { id: "hero", label: "الرئيسية (Hero)" },
+  { id: "coach", label: "قسم المدرب" },
+  { id: "membership", label: "الخطط والاشتراكات" },
+  { id: "testimonials", label: "نتائج المشتركين" },
+  { id: "contact", label: "معلومات التواصل" },
+  { id: "storepromo", label: "قسم المتجر" },
+  { id: "login", label: "صفحة الدخول" },
+  /* Two different things used to answer to "العروض": this tab, which
+     edits the promotional pop-up, and the offers *section* on the
+     landing page — thirty-eight fields with no editor at all. The
+     label now says which is which, and the section has its own. */
+  { id: "offercards", label: "بطاقات العروض الخاصة" },
+  { id: "offers", label: "النافذة الترويجية" },
+  { id: "visibility", label: "اخفاء واظهار الاقسام" },
+  { id: "media", label: "مكتبة الوسائط" }
+] satisfies { id: string; label: string }[];
+
+/* Which tab edits which section of the page, both ways: a pen in the frame
    opens the tab, and picking the tab scrolls the frame. The ids are the
    sections' own (`#home` is the hero). */
 const TAB_OF_SECTION: Record<string, string> = {
@@ -984,6 +1003,18 @@ export default function AdminCMSClient({
   const isUnpublished = JSON.stringify(contentAr) !== publishedSnapshot;
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [activeTab, setActiveTab] = useState("hero");
+  /* The settings window over the page. A pen opens it on one section, or on one
+     card (`card` is the prefix of that card's fields); "كل الإعدادات" opens it
+     with the tabs, for what has no place of its own on the page. */
+  const [panel, setPanel] = useState<{ all: boolean; card: string | null } | null>(null);
+  const focusCard = panel?.card ?? null;
+
+  const closePanel = () => {
+    setPanel(null);
+    /* That tab puts the sign-in screen in the frame; closing goes back to the
+       page with the pens on it. */
+    if (activeTab === "login") setActiveTab("hero");
+  };
 
   /* The tab strip scrolls sideways with its scrollbar hidden, and it overflows
      on every screen narrower than 1920px — two of the ten tabs are off the end
@@ -1013,7 +1044,7 @@ export default function AdminCMSClient({
       el.removeEventListener("scroll", readTabScroll);
       window.removeEventListener("resize", readTabScroll);
     };
-  }, [readTabScroll]);
+  }, [readTabScroll, panel?.all]);
 
   const scrollTabs = (direction: 1 | -1) => {
     tabStripRef.current?.scrollBy({ left: direction * 240, behavior: "smooth" });
@@ -1028,14 +1059,11 @@ export default function AdminCMSClient({
   const [mediaHasMore, setMediaHasMore] = useState(false);
   const previewWindowRef = React.useRef<Window | null>(null);
 
-  /* The page itself, framed beside the panel — see @/hooks/useInlineEditor for
+  /* The page itself, framed — see @/hooks/useInlineEditor for
      the half of this that runs inside it. */
   const frameRef = useRef<HTMLIFrameElement>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
   const [frameDevice, setFrameDevice] = useState<keyof typeof FRAME_WIDTHS>("desktop");
-  /* Which of the two shows below a laptop's width, where they cannot sit side
-     by side. */
-  const [mobileView, setMobileView] = useState<"site" | "fields">("site");
   const [frameBox, setFrameBox] = useState({ width: 0, height: 0 });
   /* The latest draft, for the frame's "ready" message, which arrives outside
      any render. */
@@ -1176,7 +1204,7 @@ export default function AdminCMSClient({
         );
       }
 
-      /* And the framed page beside the panel, the same way. */
+      /* And the framed page, the same way. */
       frameRef.current?.contentWindow?.postMessage(
         { type: "CMS_PREVIEW", payload: contentAr },
         window.location.origin
@@ -1208,11 +1236,11 @@ export default function AdminCMSClient({
       } else if (data?.type === "CMS_INLINE_SELECT") {
         const tab = typeof data.section === "string" ? TAB_OF_SECTION[data.section] : undefined;
         if (tab) setActiveTab(tab);
-        if (typeof data.key === "string" && data.key) {
-          setLocateField({ key: data.key, at: Date.now() });
-          /* A photo is changed from its field, so on a narrow screen the panel
-             has to come forward; text is written where it was clicked. */
-          if (data.key.endsWith("_img_url")) setMobileView("fields");
+        /* Text is written where it was clicked; only a pen or a photo opens
+           the window. */
+        if (tab && data.open === true) {
+          setPanel({ all: false, card: typeof data.card === "string" ? data.card : null });
+          if (typeof data.key === "string" && data.key) setLocateField({ key: data.key, at: Date.now() });
         }
       }
     };
@@ -1221,7 +1249,7 @@ export default function AdminCMSClient({
   }, [canEdit]);
 
   /* Brings the field the coach clicked on into view and marks it for a moment.
-     The tab switch and this request are set in the same event, so they commit
+     The window and this request are set in the same event, so they commit
      together and the row is already drawn when this runs. */
   useEffect(() => {
     if (!locateField) return;
@@ -1683,45 +1711,23 @@ export default function AdminCMSClient({
         </Overlay>
       )}
 
-      {/* Below a laptop there is no room for both side by side, so one shows at
-          a time and this picks which. Hidden above that width. */}
-      <div className="ui-segment cms-view-switch" role="tablist" aria-label="طريقة العرض">
-        <button type="button" role="tab" className="ui-tab" aria-selected={mobileView === "site"} onClick={() => setMobileView("site")}>
-          الموقع
-        </button>
-        <button type="button" role="tab" className="ui-tab" aria-selected={mobileView === "fields"} onClick={() => setMobileView("fields")}>
-          الحقول والنشر
-        </button>
-      </div>
-
-      <div className="cms-workspace" data-view={mobileView}>
-      <div className="cms-layout">
-          {/* The page title and the tab strip pin as one block.
-              The strip was already `position: sticky`, and it did stick — but it
-              travelled 33px first, measured the same on every tab. That 33px was
-              the title above it scrolling away while the strip chased it up to its
-              own `top: 16px`. A sticky element cannot stop before it reaches its
-              offset, so the only way to spend zero pixels is for the strip to be
-              resting on that offset already — which means the title has to be
-              inside the sticky box rather than above it.
-          
-              Hence `top: 0` on the wrapper: it opens exactly at the top of the
-              scrollport's content, so it is pinned from the first pixel. Raising
-              the strip's own `top` to the title's height would have done it too,
-              and would have drifted — the title is clamp(22px, 2.6vw, 28px), so
-              that number is only correct at one window width. */}
-          <div className="cms-head">
-            <div className="cms-header-row">
-              <div>
-                <h2 className="cms-header-title">
-                    محتوى الموقع
-                </h2>
-              </div>
-            </div>
-          
-            {/* The strip and its two arrows travel together — the wrapper is what
-                the sticky offset now applies to, so the buttons stay beside the
-                tabs rather than scrolling away from them. */}
+      <AdminModal
+        isOpen={panel !== null}
+        onClose={closePanel}
+        title={
+          panel?.all
+            ? "كل الإعدادات"
+            : (focusCard && currentContent[`${focusCard}_badge`]) || TABS.find((tab) => tab.id === activeTab)?.label || ""
+        }
+        icon="edit"
+        maxWidth={focusCard ? 640 : 1100}
+        footer={
+          <button type="button" className="cms-btn-primary" onClick={closePanel}>
+            رجوع إلى الموقع
+          </button>
+        }
+      >
+            {panel?.all && (
             <div className="cms-tabs">
               <button
                 type="button"
@@ -1734,23 +1740,7 @@ export default function AdminCMSClient({
               </button>
 
             <div className="cms-sidebar" ref={tabStripRef}>
-              {([
-                { id: "hero", label: "الرئيسية (Hero)" },
-                { id: "coach", label: "قسم المدرب" },
-                { id: "membership", label: "الخطط والاشتراكات" },
-                { id: "testimonials", label: "نتائج المشتركين" },
-                { id: "contact", label: "معلومات التواصل" },
-                { id: "storepromo", label: "قسم المتجر" },
-                { id: "login", label: "صفحة الدخول" },
-                /* Two different things used to answer to "العروض": this tab, which
-                   edits the promotional pop-up, and the offers *section* on the
-                   landing page — thirty-eight fields with no editor at all. The
-                   label now says which is which, and the section has its own. */
-                { id: "offercards", label: "بطاقات العروض الخاصة" },
-                { id: "offers", label: "النافذة الترويجية" },
-                { id: "visibility", label: "اخفاء واظهار الاقسام" },
-                { id: "media", label: "مكتبة الوسائط" }
-              ] satisfies { id: string; label: string }[]).map(tab => (
+              {TABS.map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => selectTab(tab.id)}
@@ -1771,7 +1761,7 @@ export default function AdminCMSClient({
                 <Icon name="chevron_left" />
               </button>
             </div>
-          </div>
+            )}
 
           <div className="cms-content-pane">
             {!canEdit && (
@@ -1840,6 +1830,7 @@ export default function AdminCMSClient({
                 page and could only be changed by editing the source. */}
             {activeTab === "offercards" && (
               <div className="cms-section-card">
+                {!focusCard && (<>
                 <h3 className="cms-card-title">
                   قسم العروض الخاصة
                 </h3>
@@ -1853,6 +1844,7 @@ export default function AdminCMSClient({
                   <InputField label="عنوان القسم" fieldKey="off_title" hideable />
                   <InputField label="نص زر البطاقات" fieldKey="off_card_btn" hideable />
                 </div>
+                </>)}
 
                 <CardScroller>
                   {([
@@ -1860,6 +1852,7 @@ export default function AdminCMSClient({
                     { n: 2, title: "العرض الثاني" },
                     { n: 3, title: "العرض الثالث" },
                   ] as const).map(({ n, title }) => {
+                    if (focusCard && focusCard !== `off_card${n}`) return null;
                     const activeKey = `off_card${n}_active`;
                     const isActive = currentContent[activeKey] !== "false";
                     return (
@@ -2038,10 +2031,12 @@ export default function AdminCMSClient({
                     `cardN_desc` fields. So the switch saved, and the plan it was
                     labelled for was never affected: the landing page was reading
                     `cardN_active`, which nothing on this screen ever set. */}
+                {!focusCard && (<>
                 <h3 className="cms-card-title">
                   إدارة خطط العضوية والاشتراكات
                 </h3>
                 <InputField label="عنوان قسم الخطط الرئيسي" fieldKey="mem_title" hideable />
+                </>)}
 
                 {/* The plans the coach has, in their order. This was three
                     entries written out here — which made three the ceiling,
@@ -2072,6 +2067,7 @@ export default function AdminCMSClient({
                 <>
                 <CardScroller>
                   {order.map((id, index) => {
+                    if (focusCard && focusCard !== id) return null;
                     const n = planNumberOf(id) ?? index + 1;
                     const title = (typeof currentContent[`${id}_badge`] === "string" && (currentContent[`${id}_badge`] as string).trim() !== "")
                       ? (currentContent[`${id}_badge`] as string)
@@ -2137,6 +2133,8 @@ export default function AdminCMSClient({
                                 { title: `حذف «${title}» من الموقع؟`, danger: true }
                               ))) return;
                               setContent("plan_order", order.filter((_, k) => k !== index));
+                              /* Its own window has nothing left to show. */
+                              if (focusCard) setPanel(null);
                             }}
                             title="حذف الخطة"
                             aria-label="حذف الخطة"
@@ -2149,6 +2147,7 @@ export default function AdminCMSClient({
                   })}
                 </CardScroller>
 
+                {!focusCard && (
                 <button
                   type="button"
                   className="cms-btn-secondary"
@@ -2171,6 +2170,7 @@ export default function AdminCMSClient({
                   <Icon name="add" />
                   <span>إضافة خطة جديدة</span>
                 </button>
+                )}
                 </>
                   );
                 })()}
@@ -2341,15 +2341,23 @@ export default function AdminCMSClient({
             )}
 
             </fieldset>
+          </div>
+      </AdminModal>
 
-          {/* Lifts and follows only while there is something to save. At rest the
-              bar says "كل التغييرات محفوظة" with its save button disabled, and held
-              89px of a screen that already gives 72px to the nav bar and 58px to
-              the tabs — a fifth of a 1080px screen, near a third of a 768px one.
-              Sticky and static occupy the same box in flow, so this toggles
-              nothing about the layout; it only decides whether the bar detaches
-              when the page scrolls past it. */}
-          <div className={`cms-footer ${isDirty || isUnpublished ? "is-pinned" : ""}`}>
+        {/* The page itself, as it will be published, with the coach writing on
+            it. Laid out at a real device width and scaled to fit the space,
+            so a desktop is shown as a desktop. */}
+        <div className="cms-stage">
+          <div className="cms-stage-bar">
+            <div className="cms-stage-head">
+              <h2 className="cms-header-title">محتوى الموقع</h2>
+              <span className="cms-stage-hint">
+                {canEdit
+                  ? "اضغط على أي نص واكتب مباشرة، أو على القلم لفتح الإعدادات."
+                  : "هكذا يظهر الموقع بالمحتوى الحالي."}
+              </span>
+            </div>
+            <div className="cms-stage-tools">
             {/* Three states, because there are three places an edit can be:
                 only on this screen, saved as a draft, or in front of visitors. */}
             <div className="cms-footer-status">
@@ -2367,13 +2375,43 @@ export default function AdminCMSClient({
                   type="button"
                   onClick={handleDiscardDraft}
                   disabled={isSaving || isSavingDraft || isUploading}
-                  className="cms-discard-btn"
+                  className="cms-btn-primary tone-danger"
                 >
                   تجاهل التعديلات
                 </button>
               )}
             </div>
-
+            <button type="button" onClick={() => setPanel({ all: true, card: null })} className="cms-btn-secondary">
+              كل الإعدادات
+            </button>
+              <div className="ui-segment" role="tablist" aria-label="حجم المعاينة">
+                <button
+                  type="button"
+                  role="tab"
+                  className="ui-tab"
+                  aria-selected={frameDevice === "desktop"}
+                  onClick={() => setFrameDevice("desktop")}
+                >
+                  كمبيوتر
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="ui-tab"
+                  aria-selected={frameDevice === "mobile"}
+                  onClick={() => setFrameDevice("mobile")}
+                >
+                  جوال
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenPreview}
+                disabled={isSaving || isUploading}
+                className="cms-btn-secondary"
+              >
+                فتح في نافذة مستقلة
+              </button>
             {canEdit && (
             <button
               type="button"
@@ -2413,49 +2451,6 @@ export default function AdminCMSClient({
               )}
             </button>
             )}
-          </div>
-          </div>
-        </div>
-
-        {/* The page itself, as it will be published, with the coach writing on
-            it. Laid out at a real device width and scaled to fit the space,
-            so a desktop is shown as a desktop. */}
-        <div className="cms-stage">
-          <div className="cms-stage-bar">
-            <span className="cms-stage-hint">
-              {canEdit
-                ? "اضغط على أي نص في الموقع واكتب مباشرة. الصور والبطاقات تُفتح في اللوحة."
-                : "هكذا يظهر الموقع بالمحتوى الحالي."}
-            </span>
-            <div className="cms-stage-tools">
-              <div className="ui-segment" role="tablist" aria-label="حجم المعاينة">
-                <button
-                  type="button"
-                  role="tab"
-                  className="ui-tab"
-                  aria-selected={frameDevice === "desktop"}
-                  onClick={() => setFrameDevice("desktop")}
-                >
-                  كمبيوتر
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  className="ui-tab"
-                  aria-selected={frameDevice === "mobile"}
-                  onClick={() => setFrameDevice("mobile")}
-                >
-                  جوال
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenPreview}
-                disabled={isSaving || isUploading}
-                className="cms-btn-secondary cms-stage-open"
-              >
-                فتح في نافذة مستقلة
-              </button>
             </div>
           </div>
           <div className="cms-stage-box" ref={frameBoxRef}>
@@ -2480,7 +2475,6 @@ export default function AdminCMSClient({
               );
             })()}
           </div>
-        </div>
         </div>
 
       {showConfirmModal && (

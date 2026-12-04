@@ -13,9 +13,9 @@ import { RICH_TEXT_KEYS } from "@/lib/richText";
  * the manager as `{ key, value }`, which writes it into the same draft the form
  * fields edit. Nothing here saves anything; the manager owns the draft.
  *
- * A click anywhere else on the page — a photo, a plan card, the background —
- * tells the manager which section it landed in and which image field it hit,
- * if any, so the panel beside the frame can open on that field.
+ * Everything else is changed in a settings window the manager opens over the
+ * page. Each section and each plan or offer card carries a pen that asks for
+ * its own settings, and a click on a photo asks for the field that photo is in.
  *
  * Messages go to this origin only, and are read only from the parent window
  * on this origin, for the same reason the existing preview channel checks it.
@@ -24,7 +24,8 @@ import { RICH_TEXT_KEYS } from "@/lib/richText";
 export type InlineEditorMessage =
   | { type: "CMS_FRAME_READY" }
   | { type: "CMS_INLINE_EDIT"; key: string; value: string }
-  | { type: "CMS_INLINE_SELECT"; key: string | null; section: string | null };
+  /* `open` is false for a click that only says where on the page the coach is. */
+  | { type: "CMS_INLINE_SELECT"; key: string | null; section: string | null; card: string | null; open: boolean };
 
 const IMAGE_SUFFIX = "-img-el";
 
@@ -33,6 +34,31 @@ function imageKeyOf(target: Element): string | null {
   const img = target.closest(`img[id$="${IMAGE_SUFFIX}"]`);
   if (!img) return null;
   return `${img.id.slice(0, -IMAGE_SUFFIX.length).replace(/-/g, "_")}_img_url`;
+}
+
+/** The plan or offer card an element is in, by the prefix its fields are stored
+ *  under: `card2`, `off_card2`. */
+function cardOf(target: Element): string | null {
+  const card = target.closest<HTMLElement>("[data-plan-card], [data-offer-card]");
+  if (!card) return null;
+  return card.dataset.planCard ? `card${card.dataset.planCard}` : `off_card${card.dataset.offerCard}`;
+}
+
+const PEN_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>';
+
+/** Puts a pen on every section and card that does not have one yet. */
+function placePens() {
+  document.querySelectorAll<HTMLElement>("main section[id], [data-plan-card], [data-offer-card]").forEach((host) => {
+    if (host.querySelector(":scope > .cms-pen")) return;
+    const isSection = host.tagName === "SECTION";
+    const pen = document.createElement("button");
+    pen.type = "button";
+    pen.className = `cms-pen${isSection ? " is-section" : ""}`;
+    pen.setAttribute("aria-label", isSection ? "تعديل القسم" : "تعديل البطاقة");
+    pen.innerHTML = isSection ? `${PEN_ICON}<span>تعديل القسم</span>` : PEN_ICON;
+    host.appendChild(pen);
+  });
 }
 
 /** The copy element under the pointer, if it is one the coach can write on. */
@@ -84,14 +110,20 @@ export function useInlineEditor(enabled: boolean) {
       el.spellcheck = false;
     };
 
-    const onClick = (e: MouseEvent) => {
-      if (!(e.target instanceof Element)) return;
-      const el = copyOf(e.target);
+    const select = (target: Element, key: string | null, open: boolean) =>
       send({
         type: "CMS_INLINE_SELECT",
-        key: el?.dataset.i18n ?? imageKeyOf(e.target),
-        section: e.target.closest("section[id]")?.id ?? null,
+        key,
+        section: target.closest("section[id]")?.id ?? null,
+        card: cardOf(target),
+        open,
       });
+
+    const onClick = (e: MouseEvent) => {
+      if (!(e.target instanceof Element)) return;
+      const copy = copyOf(e.target);
+      const imageKey = copy ? null : imageKeyOf(e.target);
+      select(e.target, copy?.dataset.i18n ?? imageKey, imageKey !== null || e.target.closest(".cms-pen") !== null);
     };
 
     const onInput = (e: Event) => {
@@ -104,6 +136,13 @@ export function useInlineEditor(enabled: boolean) {
        field allowed markup takes Shift+Enter as its line break, which is the
        `<br />` its headline is written with. */
     const onKeyDown = (e: KeyboardEvent) => {
+      /* The preview guard swallows Enter and Space on every control, so a pen
+         reached with the keyboard is answered here. */
+      if ((e.key === "Enter" || e.key === " ") && e.target instanceof Element && e.target.closest(".cms-pen")) {
+        e.preventDefault();
+        select(e.target, null, true);
+        return;
+      }
       const el = editingElement();
       if (!el) return;
       if (e.key === "Escape") {
@@ -153,10 +192,23 @@ export function useInlineEditor(enabled: boolean) {
     document.addEventListener("focusout", onFocusOut, true);
     window.addEventListener("message", onMessage);
 
+    /* Cards and sections come and go with the draft — a plan added, the first
+       result written — so the pens are topped up whenever the page changes. */
+    placePens();
+    let penFrame = 0;
+    const pens = new MutationObserver(() => {
+      cancelAnimationFrame(penFrame);
+      penFrame = requestAnimationFrame(placePens);
+    });
+    pens.observe(document.querySelector("main") ?? document.body, { childList: true, subtree: true });
+
     send({ type: "CMS_FRAME_READY" });
 
     return () => {
       root.classList.remove("cms-inline-editing");
+      pens.disconnect();
+      cancelAnimationFrame(penFrame);
+      document.querySelectorAll(".cms-pen").forEach((pen) => pen.remove());
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("input", onInput, true);
