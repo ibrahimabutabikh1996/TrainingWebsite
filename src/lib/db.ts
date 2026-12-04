@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
+import { databaseSsl } from "./databaseSsl.mjs";
 
 /* One Prisma client, on the pooled connection.
  *
@@ -75,8 +76,10 @@ function logLevels(): Prisma.LogLevel[] {
 }
 
 const createPrismaClient = () => {
+  const url = connectionString();
   const pool = new Pool({
-    connectionString: connectionString(),
+    connectionString: url,
+    ssl: databaseSsl(url),
     max: Number.isFinite(POOL_MAX) && POOL_MAX > 0 ? POOL_MAX : 5,
     /* Hand idle connections back to the pooler rather than sitting on them. */
     idleTimeoutMillis: 10_000,

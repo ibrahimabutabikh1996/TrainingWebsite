@@ -25,6 +25,7 @@
 
 import pg from "pg";
 import { createClient } from "@supabase/supabase-js";
+import { databaseSsl } from "../src/lib/databaseSsl.mjs";
 
 const APPLY = process.argv.includes("--apply");
 
@@ -46,7 +47,7 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL, ssl: databaseSsl(process.env.DIRECT_URL) });
 
 /* Everything selected here is by definition not referenced by a profile. The
    `attached` branch requires a NULL profile_id, which only happens when the

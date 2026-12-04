@@ -14,6 +14,7 @@ import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { databaseSsl } from "../src/lib/databaseSsl.mjs";
 
 /* Kept in step with src/app/api/auth/change-password/route.ts and the client
    check in src/app/account/password/page.tsx. */
@@ -39,7 +40,7 @@ if (!process.env.DIRECT_URL) {
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: process.env.DIRECT_URL });
+const pool = new Pool({ connectionString: process.env.DIRECT_URL, ssl: databaseSsl(process.env.DIRECT_URL) });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 try {

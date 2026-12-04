@@ -22,6 +22,7 @@
  */
 
 import pg from "pg";
+import { databaseSsl } from "../src/lib/databaseSsl.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const BUCKET = "uploads";
@@ -109,7 +110,7 @@ function normalizeMonth(month) {
   return out;
 }
 
-const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+const pool = new pg.Pool({ connectionString: process.env.DIRECT_URL, ssl: databaseSsl(process.env.DIRECT_URL) });
 
 try {
   const { rows } = await pool.query("SELECT id, data FROM public.profiles ORDER BY created_at");

@@ -27,6 +27,7 @@
 import pg from "pg";
 import { createClient } from "@supabase/supabase-js";
 import { AwsClient } from "aws4fetch";
+import { databaseSsl } from "../src/lib/databaseSsl.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const SUPABASE_BUCKET = "public-media";
@@ -67,7 +68,7 @@ const r2 = new AwsClient({
   region: "auto",
 });
 
-const db = new pg.Client({ connectionString: process.env.DIRECT_URL });
+const db = new pg.Client({ connectionString: process.env.DIRECT_URL, ssl: databaseSsl(process.env.DIRECT_URL) });
 await db.connect();
 
 try {

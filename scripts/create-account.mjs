@@ -16,6 +16,7 @@
  */
 import pg from "pg";
 import bcrypt from "bcrypt";
+import { databaseSsl } from "../src/lib/databaseSsl.mjs";
 
 const MIN_LENGTH = 8;
 const SUBSCRIPTION_DAYS = 30;
@@ -53,7 +54,7 @@ if (role === "trainee" && (!Number.isInteger(workoutDays) || workoutDays < 1 || 
   die("عدد أيام التمرين يجب أن يكون رقماً بين 1 و 7.");
 }
 
-const client = new pg.Client({ connectionString: process.env.DIRECT_URL });
+const client = new pg.Client({ connectionString: process.env.DIRECT_URL, ssl: databaseSsl(process.env.DIRECT_URL) });
 
 try {
   await client.connect();
