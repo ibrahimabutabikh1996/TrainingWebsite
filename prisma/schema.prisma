@@ -1095,3 +1095,27 @@ model challenge_submissions {
   @@index([profile_id], map: "idx_challenge_submissions_profile")
   @@schema("public")
 }
+
+/// One Claude account linked to the site by the coach. Tokens are stored as
+/// hashes. `account_id` is a plain column here; its foreign key (ON DELETE
+/// CASCADE) is declared in prisma/manual/2026-12-04-mcp-connections.sql.
+/// See src/lib/mcp/oauth.ts.
+model mcp_connections {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id            String    @db.Uuid
+  code_hash             String?   @unique
+  code_challenge        String?
+  redirect_uri          String?
+  code_expires_at       DateTime? @db.Timestamptz(6)
+  access_hash           String?   @unique
+  access_expires_at     DateTime? @db.Timestamptz(6)
+  refresh_hash          String?   @unique
+  previous_refresh_hash String?
+  refreshed_at          DateTime? @db.Timestamptz(6)
+  last_used_at          DateTime? @db.Timestamptz(6)
+  created_at            DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([account_id], map: "idx_mcp_connections_account")
+  @@index([previous_refresh_hash], map: "idx_mcp_connections_previous_refresh")
+  @@schema("public")
+}

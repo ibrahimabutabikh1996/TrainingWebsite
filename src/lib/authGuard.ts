@@ -33,6 +33,7 @@ import {
   verifySessionToken,
   type Session,
 } from "@/lib/session";
+import { mcpSession } from "@/lib/mcp/sessionScope";
 import { SESSION_COOKIE, USER_HINT_COOKIE } from "@/lib/sessionCookies";
 import { firstAllowedPath, hasPermission, type StaffPermission } from "@/lib/staffPermissions";
 
@@ -40,6 +41,10 @@ export type { Session } from "@/lib/session";
 
 /** The signed-in account, or null. Never throws — an absent or forged cookie is just "nobody". */
 export async function getSession(): Promise<Session | null> {
+  /* A request from Claude carries no cookie — see @/lib/mcp/sessionScope. */
+  const connected = mcpSession.getStore();
+  if (connected) return connected;
+
   const store = await cookies();
   return verifySessionToken(store.get(SESSION_COOKIE)?.value);
 }

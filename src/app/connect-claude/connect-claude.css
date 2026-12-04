@@ -1,0 +1,59 @@
+/* Linking Claude to the site. The components are the design system's own
+   (src/styles/lit/); this file only lays them out. */
+
+.cc-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.cc-card {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-6);
+}
+
+.cc-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+
+.cc-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cc-text {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
+.cc-list {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  line-height: var(--leading-relaxed);
+}
+
+.cc-url {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.cc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cc-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
