@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { databaseSsl } from "./databaseSsl.mjs";
+import { openDeep, sealArgs } from "./fieldCrypto.mjs";
 
 /* One Prisma client, on the pooled connection.
  *
@@ -17,7 +18,7 @@ import { databaseSsl } from "./databaseSsl.mjs";
  * migrations need a session that outlives a single statement.
  */
 
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
+const globalForPrisma = global as unknown as { prisma: ReturnType<typeof createPrismaClient> };
 
 /**
  * How many Postgres connections this process may hold at once.
@@ -93,7 +94,15 @@ const createPrismaClient = () => {
     query_timeout: 20_000,
   });
 
-  return new PrismaClient({ adapter: new PrismaPg(pool), log: logLevels() });
+  /* Personal data is encrypted on its way in and decrypted on its way out, here
+     and nowhere else — see `fieldCrypto.mjs`. */
+  return new PrismaClient({ adapter: new PrismaPg(pool), log: logLevels() }).$extends({
+    query: {
+      async $allOperations({ model, args, query }) {
+        return openDeep(await query(sealArgs(model, args)));
+      },
+    },
+  });
 };
 
 export const prisma = globalForPrisma.prisma || createPrismaClient();

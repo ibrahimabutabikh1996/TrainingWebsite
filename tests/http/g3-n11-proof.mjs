@@ -8,6 +8,10 @@ import crypto from "node:crypto";
 import bcrypt from "bcrypt";
 import { createClient } from "@supabase/supabase-js";
 import { db, readEnv, mintSession, cookieFor, http, record, results } from "./_lib.mjs";
+import { fingerprint } from "../../src/lib/fieldCrypto.mjs";
+
+/* Counters are stored under a fingerprint of the address, made with this secret. */
+process.env.SESSION_SECRET ??= readEnv("SESSION_SECRET");
 
 const url = readEnv("NEXT_PUBLIC_SUPABASE_URL");
 const anon = createClient(url, readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"), { auth: { persistSession: false } });
@@ -93,7 +97,7 @@ try {
   if (made.profiles.length) await q(`delete from public.profiles where id = any($1::uuid[])`, [made.profiles]);
   if (made.accounts.length) await q(`delete from public.accounts where id = any($1::uuid[])`, [made.accounts]);
   const keys = ["upload-confirm:session:" + made.sessions[0]];
-  for (let i = 1; i <= 200; i++) keys.push(`upload-confirm:192.0.2.${i}`);
+  for (let i = 1; i <= 200; i++) keys.push(`upload-confirm:${fingerprint(`192.0.2.${i}`)}`);
   await q(`delete from public.login_attempts where key = any($1::text[])`, [keys]);
   const [{ n }] = await q(`select count(*)::int n from public.accounts where username like $1`, [`${RUN}%`]);
   console.log(`  rows remaining: ${n}`);

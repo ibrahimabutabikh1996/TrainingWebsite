@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { fingerprint } from "@/lib/fieldCrypto.mjs";
 
 /* Slowing down password guessing, on a platform with no memory between requests.
  *
@@ -216,6 +217,10 @@ function consumeLocally(key: string, max: number, windowMinutes: number): RateLi
  * The shared counter
  * ------------------------------------------------------------------ */
 
+/** The key as it is stored: a username is kept as a fingerprint, like an address. */
+const storedKey = (key: string) =>
+  key.startsWith("user:") ? `user:${fingerprint(key.slice(5))}` : key;
+
 /**
  * Counts one attempt against `key` and says whether it may proceed.
  *
@@ -232,7 +237,7 @@ export async function consumeAttempt(
   try {
     const rows = await prisma.$queryRaw<Array<{ attempts: number; expires_in: number }>>`
       INSERT INTO public.login_attempts (key, attempts, window_start)
-      VALUES (${key}, 1, now())
+      VALUES (${storedKey(key)}, 1, now())
       ON CONFLICT (key) DO UPDATE SET
         attempts = CASE
           WHEN public.login_attempts.window_start < now() - (${windowMinutes} * INTERVAL '1 minute')
@@ -372,14 +377,15 @@ export async function clearAttempts(keys: string[]): Promise<void> {
   for (const key of keys) localCounters.delete(key);
 
   try {
-    await prisma.$executeRaw`DELETE FROM public.login_attempts WHERE key = ANY(${keys})`;
+    await prisma.$executeRaw`DELETE FROM public.login_attempts WHERE key = ANY(${keys.map(storedKey)})`;
   } catch (error) {
     console.error(`${DEGRADED_MARKER} failed to clear attempt counters:`, error);
   }
 }
 
 /**
- * The caller's address, as far as it can be known behind a proxy.
+ * The caller's address, as far as it can be known behind a proxy — as a
+ * fingerprint, so that no table ever holds the address itself.
  *
  * `x-forwarded-for` is a client-supplied header everywhere except behind a proxy
  * that overwrites it — which Vercel does. The leftmost entry is the origin
@@ -391,7 +397,8 @@ export function clientAddress(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
-    if (first) return first.slice(0, 64);
+    if (first) return fingerprint(first.slice(0, 64));
   }
-  return request.headers.get("x-real-ip")?.slice(0, 64) ?? "unknown";
+  const real = request.headers.get("x-real-ip")?.slice(0, 64);
+  return real ? fingerprint(real) : "unknown";
 }

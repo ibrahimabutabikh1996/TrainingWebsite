@@ -6,7 +6,11 @@
  * broader statement — the database holds rows this run did not create, and none
  * of them are ours to remove.
  */
-import { db, loadManifest, saveManifest } from "./_lib.mjs";
+import { db, loadManifest, saveManifest, SESSION_SECRET } from "./_lib.mjs";
+import { fingerprint } from "../../src/lib/fieldCrypto.mjs";
+
+/* Counters are stored under a fingerprint of the address, made with this secret. */
+process.env.SESSION_SECRET ??= SESSION_SECRET;
 
 const { q, end } = await db();
 const m = loadManifest();
@@ -61,7 +65,10 @@ await del("accounts", `delete from public.accounts where id = any($1::uuid[]) re
    exact keys the harness used — the table also holds counters that are not
    ours. */
 const testKeys = [];
-for (let i = 1; i <= 250; i++) testKeys.push(`submit-form:203.0.113.${i}`, `upload-session:203.0.113.${i}`, `upload-slot:203.0.113.${i}`, `ip:203.0.113.${i}`);
+for (let i = 1; i <= 250; i++) {
+  const address = fingerprint(`203.0.113.${i}`);
+  testKeys.push(`submit-form:${address}`, `upload-session:${address}`, `upload-slot:${address}`, `ip:${address}`);
+}
 await del("login_attempts", `delete from public.login_attempts where key = any($1::text[]) returning key`, testKeys);
 
 if (failures.length > 0) {
