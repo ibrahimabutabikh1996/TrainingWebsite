@@ -161,18 +161,26 @@ async function sessionRefusal(session: Session): Promise<"suspended" | "stale" |
         take: 1,
         select: { is_suspended: true },
       },
-      /* This token signed out — see `revoked_sessions`. A token with no id
-         asks for an id no row can have, so the query keeps one shape. */
-      revoked_sessions: {
-        where: { id: session.sessionId ?? "00000000-0000-0000-0000-000000000000" },
-        select: { id: true },
-        take: 1,
-      },
     },
   });
 
   if (!account) return "stale";
-  if (account.revoked_sessions.length > 0) return "stale";
+
+  /* This token signed out — see `revoked_sessions`. Asked on its own and
+     allowed to fail: if the table is missing (the SQL in prisma/manual not run
+     yet) the token is treated as not signed out, as before this existed,
+     rather than refusing every signed-in request. */
+  if (session.sessionId) {
+    try {
+      const revoked = await prisma.revoked_sessions.findUnique({
+        where: { id: session.sessionId },
+        select: { id: true },
+      });
+      if (revoked) return "stale";
+    } catch (error) {
+      console.error("[authGuard] Could not check revoked_sessions:", error);
+    }
+  }
 
   /* Seconds, because that is the resolution the token records. `>` and not
      `>=`: a change landing in the same second as the sign-in that follows it is
