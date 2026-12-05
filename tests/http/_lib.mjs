@@ -7,6 +7,7 @@
  * from nothing else.
  */
 import fs from "node:fs";
+import { databaseSsl } from "../../src/lib/databaseSsl.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import pg from "pg";
@@ -25,7 +26,7 @@ export const SESSION_SECRET = readEnv("SESSION_SECRET");
 /* ---------------------------------------------------------------- db -- */
 
 export async function db() {
-  const client = new pg.Client({ connectionString: DIRECT_URL });
+  const client = new pg.Client({ connectionString: DIRECT_URL, ssl: databaseSsl(DIRECT_URL) });
   await client.connect();
   return {
     client,
