@@ -1,15 +1,10 @@
 import type { NextConfig } from "next";
 
-/* The Supabase project this build points at, parsed once.
+/* The Supabase project this build points at, parsed once, for the image
+ * optimiser's `remotePatterns` entry, which wants the bare hostname.
  *
- * Two consumers with two different needs: the image optimiser wants the bare
- * hostname for its `remotePatterns` entry, and the Content-Security-Policy
- * wants the full origin — scheme included, which is what a CSP source
- * expression is. Both read the same environment variable, so both are derived
- * here rather than parsed twice and drifting.
- *
- * A missing or malformed variable yields null on both, and each consumer says
- * below what it does without one. */
+ * A missing or malformed variable yields null, and the consumer says below
+ * what it does without one. */
 const supabaseUrl = (() => {
   try {
     return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
@@ -17,16 +12,6 @@ const supabaseUrl = (() => {
     return null;
   }
 })();
-
-const supabaseOrigin = supabaseUrl?.origin ?? null;
-
-/* The R2 endpoint the content manager PUTs testimonial video and audio to —
-   see `@/lib/r2`. Built from the account id, and only from one that looks like
-   an account id, so a malformed variable adds nothing to the policy. */
-const r2AccountId = process.env.R2_ACCOUNT_ID ?? "";
-const r2Origin = /^[0-9a-f]{32}$/.test(r2AccountId)
-  ? `https://${r2AccountId}.r2.cloudflarestorage.com`
-  : null;
 
 /* Sent on every response. Each of these was absent, and the absences show up
    only in the cases they exist to cover.
@@ -49,98 +34,17 @@ const r2Origin = /^[0-9a-f]{32}$/.test(r2AccountId)
    is worth having, but it needs to be built against what the pages actually
    load, and guessing at one is how a site ships with its own stylesheets
    blocked. */
-/* The full policy, built against what the pages actually load.
- *
- * This was `frame-ancestors 'none'` and nothing else. The note that used to sit
- * here said a complete policy "needs to be built against what the pages
- * actually load, and guessing at one is how a site ships with its own
- * stylesheets blocked" — which was right, and is what this is. Every directive
- * below was chosen from a specific thing in this codebase, and the loose ones
- * are loose for a stated reason rather than by default.
- *
- *   script-src   'self' and inline. Next injects inline bootstrap and streaming
- *                scripts, and there is no nonce to give them without routing
- *                every response through the proxy. What matters is what is NOT
- *                here: no `https:`, so no external script can be loaded at all,
- *                and no `unsafe-eval` in anything served to a visitor. Inline
- *                execution stays possible; pulling in an attacker's script does
- *                not. See `isDev` below for the one arm that adds `unsafe-eval`
- *                and cannot be reached by a deployed build.
- *
- *   style-src    'self' and inline, and this one is not negotiable today: the
- *                interface carries over a thousand `style={{ }}` attributes,
- *                plus `<style jsx global>` and two `<style>` blocks in the
- *                export pages. Every one of them is an inline style.
- *
- *   img-src      `https:` rather than an allowlist. The content manager stores
- *                whatever address the coach gives it — `safeMediaUrl` accepts
- *                any http(s) URL — so an allowlist would silently blank images
- *                the coach had every reason to expect. `data:` and `blob:` are
- *                for the crop preview, which renders the chosen file before it
- *                has been uploaded anywhere.
- *
- *   media-src    Same reasoning: the landing page plays video and audio the CMS
- *                points at, and `blob:` covers a locally previewed file.
- *
- *   frame-src    `https:`, for the exercise videos. `getEmbedUrl` recognises
- *                Drive and YouTube and hands back anything else unchanged, so
- *                the set of hosts is whatever the coach has pasted into the
- *                library. `safeVideoUrl` already refuses everything that is not
- *                http(s) before it reaches an iframe; this stops the http half.
- *
- *   connect-src  The tight one, and the one that matters most next to
- *                script-src. Everything this app fetches is same-origin except
- *                the uploads, which go straight to Supabase storage from the
- *                browser. A script that did run could not post what it read to
- *                anywhere else.
- *
- * The last four are cheap and absolute: nothing here embeds a plugin, sets a
- * <base>, submits a form off-site, or should ever be framed. */
-/* `next dev` only.
- *
- * React's development build calls eval() — it is how the error overlay
- * reconstructs a callstack from another environment, among other debugging
- * features — and the dev server evaluates modules the same way. Under this
- * header the browser refuses, and every page in development answers with
- * "eval() is not supported in this environment" instead of running. The
- * production build never calls eval(), so it never needed the permission.
- *
- * `next build` and `next start` both set NODE_ENV to "production", so this is
- * false for anything that reaches a visitor: the deployed policy is the same
- * string it was before this existed. Nothing else in the header moves. */
-const isDev = process.env.NODE_ENV !== "production";
-
-const CSP = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: https:",
-  "font-src 'self'",
-  /* 'self' for the content manager, which frames its own preview of the home
-     page. `https:` covers it once deployed, but not over plain http locally,
-     and saying so outright does not lean on the scheme. */
-  "frame-src 'self' https:",
-  ...(supabaseOrigin
-    ? [`connect-src 'self' ${supabaseOrigin}${r2Origin ? ` ${r2Origin}` : ""}`]
-    : /* No Supabase URL at build time: same-origin only, which is what the app
-         can do without storage anyway. */
-      ["connect-src 'self'"]),
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+/* The Content-Security-Policy is not here: it carries a nonce that changes on
+   every request, so `src/proxy.ts` builds it and sends it with each page. */
 
 /* The content manager's previews, and only those, may be framed — by this site
    alone. The manager shows the home page inside itself so the coach edits the
    page they are looking at; with `DENY` that frame would stay blank. Same
    origin only, and these routes are admin-guarded pages with nothing on them
-   that acts on a click, so clickjacking has nothing to take. */
-const PREVIEW_CSP = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+   that acts on a click, so clickjacking has nothing to take. Their CSP
+   frame-ancestors says the same, in `src/proxy.ts`. */
 const PREVIEW_FRAME_HEADERS = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Content-Security-Policy", value: PREVIEW_CSP },
 ];
 
 const SECURITY_HEADERS = [
@@ -154,7 +58,6 @@ const SECURITY_HEADERS = [
   /* Nothing here should ever be framed; the panel and the dashboard both act on
      a single click, which is exactly what clickjacking needs. */
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: CSP },
   /* Trainee ids and profile ids travel in query strings on the export pages.
      The default policy would put the full address in the Referer of anything
      those pages load. */

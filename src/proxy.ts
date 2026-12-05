@@ -25,17 +25,104 @@ import { SESSION_COOKIE } from "@/lib/sessionCookies";
 /** Paths only the coach may open. */
 const ADMIN_PREFIXES = ["/admin", "/cms-preview", "/store-preview"];
 
+/* Paths a visitor must be signed in to open. These were the matcher's list;
+   the matcher now takes every page so each one gets its own nonce, and this
+   is where the sign-in gate keeps its old reach.
+
+   A prefix covers itself and everything under it, so `/cms-preview` covers the
+   content manager's home page and `/cms-preview/login` alike. */
+const SIGNED_IN_PREFIXES = ["/admin", "/cms-preview", "/store-preview", "/dashboard", "/account"];
+const SIGNED_IN_PATHS = ["/export-workout", "/export-profile", "/export-diet"];
+
+/** Under this prefix, or this prefix itself. */
+const isUnder = (pathname: string, prefix: string) =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+const needsSignIn = (pathname: string) =>
+  SIGNED_IN_PATHS.includes(pathname) || SIGNED_IN_PREFIXES.some((p) => isUnder(pathname, p));
+
+/* ------------------------------------------------------------------ *
+ * Content-Security-Policy
+ * ------------------------------------------------------------------ *
+ *
+ * Built here rather than in next.config.ts because it changes on every request:
+ * a script runs only if it carries this request's nonce, which Next stamps on
+ * its own scripts when it finds the policy on the request. `'unsafe-inline'`
+ * used to allow every inline script instead — an injected one included.
+ *
+ * `'strict-dynamic'` lets a trusted script load the chunks it needs. `'self'`
+ * is only for browsers too old to understand it, which ignore the nonce too.
+ */
+
+const isDev = process.env.NODE_ENV !== "production";
+
+/* The browser uploads straight to Supabase Storage and to R2, so both have to
+   be allowed for connect-src. */
+const supabaseOrigin = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin;
+  } catch {
+    return null;
+  }
+})();
+/* Only from a value that looks like an account id, so a malformed variable adds
+   nothing to the policy. */
+const r2AccountId = process.env.R2_ACCOUNT_ID ?? "";
+const r2Origin = /^[0-9a-f]{32}$/.test(r2AccountId)
+  ? `https://${r2AccountId}.r2.cloudflarestorage.com`
+  : null;
+
+/* The content manager and the store screen show a page inside themselves, so
+   their previews may be framed by the site itself, and nothing else may. */
+const FRAMED_BY_SELF = ["/cms-preview", "/store-preview"];
+
+function contentSecurityPolicy(nonce: string, pathname: string): string {
+  const framedBySelf = FRAMED_BY_SELF.some((p) => isUnder(pathname, p));
+  return [
+    "default-src 'self'",
+    /* React's development build evaluates code, so dev alone needs eval. */
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
+    "font-src 'self'",
+    /* Embedded exercise videos (YouTube, Drive) — `'self'` for plain http locally. */
+    "frame-src 'self' https:",
+    supabaseOrigin
+      ? `connect-src 'self' ${supabaseOrigin}${r2Origin ? ` ${r2Origin}` : ""}`
+      : "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    `frame-ancestors ${framedBySelf ? "'self'" : "'none'"}`,
+  ].join("; ");
+}
+
+/** Lets the request through, with a fresh nonce on it and the policy that names it. */
+function withContentSecurityPolicy(request: NextRequest, pathname: string): NextResponse {
+  const nonce = btoa(crypto.randomUUID());
+  const policy = contentSecurityPolicy(nonce, pathname);
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", policy);
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
-  const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
   const { pathname } = request.nextUrl;
+  if (!needsSignIn(pathname)) return withContentSecurityPolicy(request, pathname);
+
+  const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (!session) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  const needsAdmin = ADMIN_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+  const needsAdmin = ADMIN_PREFIXES.some((prefix) => isUnder(pathname, prefix));
 
   /* A signed-in trainee is sent to their own dashboard, not back to a sign-in
      screen they have already satisfied. */
@@ -51,29 +138,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/admin", request.url));
   }
 
-  return NextResponse.next();
+  return withContentSecurityPolicy(request, pathname);
 }
 
 export const config = {
   matcher: [
-    "/admin/:path*",
-    /* The content manager's previews — the home page at `/cms-preview` and the
-       sign-in screen at `/cms-preview/login`. They sit outside /admin so that
-       each renders with its own page's stylesheet alone rather than the panel's,
-       but they are the coach's screens and are gated like the rest of them.
-
-       `:path*` matches zero or more segments, so this one entry covers the bare
-       `/cms-preview` and everything under it. It was an exact path before, which
-       would have left `/cms-preview/login` unmatched — the page's own
-       `requireAdminPage` would still have turned a stranger away, but the proxy
-       is the first line and it should not have a gap in it. */
-    "/cms-preview/:path*",
-    /* The store content screen's preview of the storefront, gated the same way. */
-    "/store-preview/:path*",
-    "/dashboard/:path*",
-    "/account/:path*",
-    "/export-workout",
-    "/export-profile",
-    "/export-diet",
+    /* Every page. Not `/api/*` (see the top of this file), not Next's own
+       static files, and not files in `public/` — anything with a dot in it —
+       none of which runs a script the policy is for. */
+    "/((?!api/|_next/static|_next/image|.*\\..*).*)",
   ],
 };

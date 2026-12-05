@@ -103,6 +103,12 @@ export const viewport: Viewport = {
   themeColor: "#0A121A",
 };
 
+/* Every page is rendered per request, so the nonce in the proxy's
+   Content-Security-Policy reaches its scripts. A page built ahead of time would
+   carry no nonce and the browser would refuse all of its scripts. See
+   src/proxy.ts. */
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{
