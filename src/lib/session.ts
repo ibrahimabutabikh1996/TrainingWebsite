@@ -68,6 +68,12 @@ export interface Session {
    * `sessionRefusal` in `@/lib/authGuard`.
    */
   issuedAt: number;
+  /**
+   * This token's own random id, so that signing out can disown this one token
+   * and no other — see `revoked_sessions`. Absent on tokens minted before it
+   * existed, and on a session from Claude's connector.
+   */
+  sessionId?: string;
 }
 
 /** What actually goes into the token, kept short because it rides on every request. */
@@ -82,6 +88,8 @@ interface TokenPayload {
   i: number;
   /** 1 for a staff member, absent for everyone else. */
   k?: 1;
+  /** The token's id, a UUID. Optional so tokens minted before it stay valid. */
+  j?: string;
 }
 
 /* Bumped if the payload shape ever changes, so old tokens are rejected rather
@@ -179,7 +187,13 @@ export async function createSessionToken(
 ): Promise<{ token: string; expiresAt: number }> {
   const issuedAt = Math.floor(Date.now() / 1000);
   const expiresAt = issuedAt + ttlSeconds;
-  const payload: TokenPayload = { s: account.id, u: account.username, e: expiresAt, i: issuedAt };
+  const payload: TokenPayload = {
+    s: account.id,
+    u: account.username,
+    e: expiresAt,
+    i: issuedAt,
+    j: crypto.randomUUID(),
+  };
   if (isStaff) payload.k = 1;
 
   const body = `${TOKEN_VERSION}.${bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)))}`;
@@ -245,6 +259,7 @@ export async function verifySessionToken(token: string | undefined | null): Prom
       isStaff: payload.k === 1 && !isAdminUsername(payload.u),
       expiresAt: payload.e,
       issuedAt: payload.i,
+      sessionId: typeof payload.j === "string" ? payload.j : undefined,
     };
   } catch {
     return null;

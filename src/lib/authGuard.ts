@@ -161,10 +161,18 @@ async function sessionRefusal(session: Session): Promise<"suspended" | "stale" |
         take: 1,
         select: { is_suspended: true },
       },
+      /* This token signed out — see `revoked_sessions`. A token with no id
+         asks for an id no row can have, so the query keeps one shape. */
+      revoked_sessions: {
+        where: { id: session.sessionId ?? "00000000-0000-0000-0000-000000000000" },
+        select: { id: true },
+        take: 1,
+      },
     },
   });
 
   if (!account) return "stale";
+  if (account.revoked_sessions.length > 0) return "stale";
 
   /* Seconds, because that is the resolution the token records. `>` and not
      `>=`: a change landing in the same second as the sign-in that follows it is
