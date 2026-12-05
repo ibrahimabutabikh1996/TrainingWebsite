@@ -112,13 +112,15 @@ export async function POST(request: Request) {
   const points_earned = pointsFor(subtotal, settings);
 
   try {
-    /* One customer per phone number. The newest order's name and address are
-       the ones kept — people move, and correct a typo the second time. The
-       order and its customer are written together or not at all. */
+    /* One customer per phone number. The first order's name and address are
+       the ones kept: nobody here proves they own the number, so a stranger
+       typing someone's phone must not rewrite that customer. Each order keeps
+       its own address. The order and its customer are written together or not
+       at all. */
     await prisma.$transaction(async (tx) => {
       const customer = await tx.store_customers.upsert({
         where: { phone },
-        update: { name, city, address },
+        update: {},
         create: { phone, name, city, address },
         select: { id: true },
       });
