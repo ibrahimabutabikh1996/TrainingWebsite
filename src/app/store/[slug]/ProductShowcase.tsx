@@ -200,7 +200,7 @@ export default function ProductShowcase({ product: p, related }: { product: Stor
                 onClick={addToCart}
                 disabled={soldOut}
               >
-                {soldOut ? "نفدت الكمية" : added ? <><Check aria-hidden="true" /> أُضيف للسلة</> : <><ShoppingBag aria-hidden="true" /> أضف إلى السلة</>}
+                {soldOut ? <span>نفدت الكمية</span> : added ? <><Check aria-hidden="true" /><span>أُضيف للسلة</span></> : <><ShoppingBag aria-hidden="true" /><span>أضف إلى السلة</span></>}
               </button>
             </div>
 
