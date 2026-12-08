@@ -48,6 +48,7 @@ const ARABIC_ERROR_NAMES: Record<string, string> = {
   AbortError: "أُلغيت العملية قبل اكتمالها",
   TimeoutError: "انتهت مهلة العملية",
   ChunkLoadError: "تعذّر تحميل جزء من الموقع",
+  NotFoundError: "لم يُعثر على عنصر مطلوب",
   PrismaClientKnownRequestError: "خطأ في طلب قاعدة البيانات",
   PrismaClientUnknownRequestError: "خطأ غير معروف في قاعدة البيانات",
   PrismaClientInitializationError: "تعذّر الاتصال بقاعدة البيانات",
@@ -101,7 +102,7 @@ function explainError(report: ErrorReport, dev: boolean): Explanation {
   const { name, message } = report;
   const has = (pattern: RegExp) => pattern.test(message);
 
-  if (has(/destination stream closed early/i)) {
+  if (has(/destination stream (closed early|errored while writing)/i)) {
     return {
       meaning: "المتصفح أوقف تحميل الصفحة قبل أن يكتمل — انتقال لصفحة أخرى، أو إعادة تحميل، أو إغلاق التبويب.",
       action: "لا شيء عادةً، الزائر لم يرَ خطأ. إن تكرر كثيراً على الموقع المنشور فهو يستحق المراجعة.",
@@ -143,6 +144,12 @@ function explainError(report: ErrorReport, dev: boolean): Explanation {
       action: "يحتاج مراجعة إن تكرر — الصفحة قد تظهر بشكل خاطئ أو لا تستجيب.",
     };
   }
+  if (has(/Failed to execute '(removeChild|insertBefore)' on 'Node'/i)) {
+    return {
+      meaning: "شيء غير الموقع عدّل الصفحة في متصفح الزائر — غالباً ترجمة Chrome التلقائية أو إضافة في المتصفح — ثم حاول الموقع تغيير نص كان قد تبدّل، فظهرت للزائر شاشة «حدث خطأ غير متوقع».",
+      action: "مرة واحدة: لا شيء عاجل، تحديث الصفحة يرجعها. إن تكرر في نفس الصفحة: فيها نص يتبدّل وهو غير محاط بعنصر خاص به، ويحتاج إصلاحاً صغيراً في تلك الصفحة.",
+    };
+  }
   if (name === "ReferenceError" || has(/is not defined/)) {
     return {
       meaning: "الكود يستخدم اسماً غير موجود — خطأ برمجي، والجزء الذي ظهر فيه من الصفحة توقف.",
@@ -157,7 +164,7 @@ function explainError(report: ErrorReport, dev: boolean): Explanation {
       action: "يحتاج إصلاحاً إن تكرر. «الصفحة» و«تفاصيل مكان الخطأ» تحددان أين.",
     };
   }
-  if (name.startsWith("PrismaClientInitialization") || has(/Can't reach database|connection pool|ECONNREFUSED/i)) {
+  if (name.startsWith("PrismaClientInitialization") || has(/Can't reach database|connection pool|ECONNREFUSED|timeout exceeded when trying to connect/i)) {
     return {
       meaning: "تعذّر الاتصال بقاعدة البيانات.",
       action: "عاجل إن كان على الموقع المنشور — تحقق من قاعدة البيانات ومن متغيرات البيئة.",

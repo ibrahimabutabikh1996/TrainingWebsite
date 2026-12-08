@@ -9,6 +9,8 @@ import type { Instrumentation } from "next";
    pull them into the Edge bundle too — hence the import inside the check. */
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  /* On the dev server a page whose load the browser stopped is the owner navigating, not a fault. */
+  if (process.env.NODE_ENV !== "production" && /destination stream (closed early|errored while writing)/i.test(err instanceof Error ? err.message : "")) return;
 
   const { sendErrorAlert } = await import("@/lib/errorAlert");
   const error = err instanceof Error ? err : null;
