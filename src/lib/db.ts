@@ -28,18 +28,17 @@ const globalForPrisma = global as unknown as { prisma: ReturnType<typeof createP
  * which is generous for a single trainee's dashboard and ruinous when a platform
  * runs twenty instances of it.
  *
- * A serverless deployment wants 1, and now gets it without being told: on Vercel
- * every instance handles one request at a time, so a second connection is one
- * the pooler is holding open for nobody. That used to be a line in this comment
- * saying deployments "should set this to 1" — which is a note, not a default,
- * and a note is only as good as whoever reads it before the first busy evening.
- * `DATABASE_URL` already points at the transaction pooler, so the multiplexing
- * that a bigger local pool would buy is happening a layer down regardless.
+ * On Vercel the default is 3. It used to be 1, on the belief that every instance
+ * handles one request at a time — under Fluid compute an instance serves several
+ * at once, and they all queued behind that one connection: a single slow query
+ * made the rest fail after 10 seconds with "timeout exceeded when trying to
+ * connect". `DATABASE_URL` points at the transaction pooler, so a few
+ * connections per instance stay cheap.
  *
  * `DATABASE_POOL_MAX` still wins where it is set, in either environment.
  */
 const POOL_MAX = Number(
-  process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? 1 : 5)
+  process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? 3 : 5)
 );
 
 function connectionString(): string {
