@@ -977,10 +977,12 @@ model store_orders {
   subtotal       Int      @default(0)
   delivery_fee   Int      @default(0)
   total          Int      @default(0)
-  /// new | confirmed | delivered | cancelled
-  status         String   @default("new")
-  /// Whether this order's quantities have been taken off stock (on confirm).
+  /// delivered | cancelled
+  status         String   @default("delivered")
+  /// Whether this order's quantities have been taken off stock (when placed).
   stock_applied  Boolean  @default(false)
+  /// When the coach first opened the order in the panel; empty means new.
+  seen_at        DateTime? @db.Timestamptz(6)
   customer_id    String?  @db.Uuid
   /// Where the customer dropped the pin at checkout.
   location_lat   Float?

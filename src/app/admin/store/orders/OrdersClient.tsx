@@ -6,7 +6,7 @@ import { ChevronDown, MapPin, MessageCircle, Navigation, Phone, ReceiptText, Sea
 import { CustomSelect } from "@/components/CustomSelect";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { ORDER_STATUSES, formatIQD, mapsLink, orderStatusLabel, type StoreOrder } from "@/lib/store/types";
-import { deleteOrder, updateOrderStatus } from "../actions";
+import { deleteOrder, markOrderSeen, updateOrderStatus } from "../actions";
 
 const dateFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
 
@@ -20,20 +20,34 @@ export default function OrdersClient({ initialOrders, tablesMissing }: { initial
     const q = query.trim().toLowerCase();
     return orders.filter(
       (o) =>
-        (status === "all" || o.status === status) &&
+        (status === "all" ||
+          (status === "new" ? !o.seen_at || o.id === openId : o.status === status)) &&
         (!q || `${o.reference} ${o.customer_name} ${o.customer_phone} ${o.city}`.toLowerCase().includes(q))
     );
-  }, [orders, status, query]);
+  }, [orders, status, query, openId]);
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { all: orders.length };
-    for (const o of orders) map[o.status] = (map[o.status] ?? 0) + 1;
+    const map: Record<string, number> = { all: orders.length, new: 0 };
+    for (const o of orders) {
+      map[o.status] = (map[o.status] ?? 0) + 1;
+      if (!o.seen_at) map.new += 1;
+    }
     return map;
   }, [orders]);
 
+  /* "New" is a notice, not a status: it clears the first time the order is opened. */
+  const toggleOrder = (o: StoreOrder) => {
+    const opening = openId !== o.id;
+    setOpenId(opening ? o.id : null);
+    if (opening && !o.seen_at) {
+      setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, seen_at: new Date().toISOString() } : x)));
+      void markOrderSeen(o.id);
+    }
+  };
+
   const changeStatus = async (o: StoreOrder, next: string) => {
     const prev = o.status;
-    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status: next } : x)));
+    setOrders((list) => list.map((x) => (x.id === o.id ? { ...x, status: next, seen_at: x.seen_at ?? new Date().toISOString() } : x)));
     const res = await updateOrderStatus(o.id, next);
     if (res.success) toast.success(`الطلب ${o.reference}: ${orderStatusLabel(next)}`);
     else {
@@ -81,7 +95,7 @@ export default function OrdersClient({ initialOrders, tablesMissing }: { initial
         <>
           <div className="sa-toolbar">
             <div className="sa-segments" role="tablist">
-              {[{ key: "all", label: "الكل" }, ...ORDER_STATUSES].map((s) => (
+              {[{ key: "all", label: "الكل" }, { key: "new", label: "جديدة" }, ...ORDER_STATUSES].map((s) => (
                 <button
                   key={s.key}
                   type="button"
@@ -108,9 +122,9 @@ export default function OrdersClient({ initialOrders, tablesMissing }: { initial
                 const isOpen = openId === o.id;
                 return (
                   <article key={o.id} className={`admin-card sa-order${isOpen ? " is-open" : ""}`}>
-                    <button type="button" className="sa-order-head" onClick={() => setOpenId(isOpen ? null : o.id)} aria-expanded={isOpen}>
+                    <button type="button" className="sa-order-head" onClick={() => toggleOrder(o)} aria-expanded={isOpen}>
                       <div className="sa-order-who">
-                        <strong>{o.customer_name}</strong>
+                        <strong>{o.customer_name} {!o.seen_at && <small className="sa-status sa-status--new">جديد</small>}</strong>
                         <span dir="ltr">{o.reference}</span>
                       </div>
                       <span className="sa-order-date">{dateFmt.format(new Date(o.created_at))}</span>

@@ -59,10 +59,10 @@ interface StoreSnapshot {
 async function storeSnapshot(monthStart: Date): Promise<StoreSnapshot | null> {
   try {
     const [newOrders, sales, products] = await Promise.all([
-      prisma.store_orders.count({ where: { status: "new" } }),
+      prisma.store_orders.count({ where: { seen_at: null } }),
       prisma.store_orders.aggregate({
         _sum: { total: true },
-        where: { status: { in: ["confirmed", "delivered"] }, created_at: { gte: monthStart } },
+        where: { status: { not: "cancelled" }, created_at: { gte: monthStart } },
       }),
       prisma.store_products.findMany({ where: { stock: { not: null } }, select: { stock: true, low_stock_threshold: true } }),
     ]);

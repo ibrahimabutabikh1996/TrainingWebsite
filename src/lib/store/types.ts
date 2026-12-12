@@ -320,8 +320,6 @@ export function lineKey(productId: string, size: string | null, flavor: string |
 export const MAX_LINE_QTY = 20;
 
 export const ORDER_STATUSES = [
-  { key: "new", label: "جديد" },
-  { key: "confirmed", label: "مؤكد" },
   { key: "delivered", label: "تم التسليم" },
   { key: "cancelled", label: "ملغي" },
 ] as const;
@@ -364,6 +362,8 @@ export interface StoreOrder {
   location_lng: number | null;
   points_earned: number;
   points_awarded: boolean;
+  /** When the coach first opened it; null means it is still new. */
+  seen_at: string | null;
 }
 
 export const IRAQ_GOVERNORATES = [

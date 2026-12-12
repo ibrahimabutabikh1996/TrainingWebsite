@@ -589,7 +589,7 @@ function storeTools(server: McpServer) {
     {
       title: "تغيير حالة طلب",
       description:
-        "Moves a store order to another status. Confirming takes its items off stock, delivering awards the customer's points, and cancelling reverses both. Confirm with the user first.",
+        "Moves a store order between delivered and cancelled. An order is placed as delivered, with its items taken off stock and the customer's points awarded; cancelling reverses both, and moving it back to delivered applies them again. Confirm with the user first.",
       inputSchema: z.object({ order_id: id("Order"), status: z.enum(ORDER_STATUS_KEYS) }),
       annotations: { ...CHANGE, idempotentHint: true },
     },

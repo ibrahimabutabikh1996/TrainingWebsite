@@ -8,8 +8,10 @@ import {
   deliveryFeeFor,
   isOrderReference,
   normalizeIraqiPhone,
+  parseVariants,
   pointsFor,
   priceFor,
+  sumVariants,
   variantLabel,
   variantQty,
   type OrderItem,
@@ -138,8 +140,52 @@ export async function POST(request: Request) {
         subtotal,
         delivery_fee,
         total,
+        status: "delivered",
+        stock_applied: true,
+        points_awarded: points_earned > 0,
         },
       });
+      /* Its points land on the customer's balance now too, and come off again
+         if the order is cancelled. */
+      if (points_earned > 0) {
+        const balance = await tx.store_customers.update({
+          where: { id: customer.id },
+          data: { points: { increment: points_earned } },
+          select: { points: true },
+        });
+        await tx.store_points_log.create({
+          data: {
+            customer_id: customer.id,
+            change: points_earned,
+            balance_after: balance.points,
+            reason: "order",
+            order_reference: reference,
+          },
+        });
+      }
+      /* The order is a sale the moment it arrives: its stock comes off here,
+         in the same transaction, and goes back only if it is cancelled. */
+      for (const item of items) {
+        const product = await tx.store_products.findUnique({ where: { id: item.productId }, select: { stock: true, variant_stock: true } });
+        /* Only tracked stock moves; a null stock stays "not tracked". */
+        if (!product || product.stock === null) continue;
+        const rows = parseVariants(product.variant_stock);
+        const row = rows.find((r) => r.size === (item.size ?? null) && r.flavor === (item.flavor ?? null));
+        if (rows.length > 0 && !row) continue;
+        if (row) row.qty = Math.max(0, row.qty - item.qty);
+        const after = row ? sumVariants(rows) : Math.max(0, product.stock - item.qty);
+        await tx.store_products.update({ where: { id: item.productId }, data: { stock: after, ...(row ? { variant_stock: rows as object } : {}) } });
+        await tx.store_stock_movements.create({
+          data: {
+            product_id: item.productId,
+            change: after - product.stock,
+            stock_after: after,
+            reason: "order",
+            order_reference: reference,
+            note: row ? variantLabel(row) : null,
+          },
+        });
+      }
     });
     return NextResponse.json({ ok: true, recorded: true, reference, subtotal, delivery_fee, total, points_earned });
   } catch (error) {

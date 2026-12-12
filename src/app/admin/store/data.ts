@@ -28,6 +28,7 @@ export function toOrder(r: OrderRow): StoreOrder {
     location_lng: r.location_lng,
     points_earned: r.points_earned,
     points_awarded: r.points_awarded,
+    seen_at: r.seen_at?.toISOString() ?? null,
   };
 }
 

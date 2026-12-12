@@ -1,29 +1,46 @@
 import Link from "next/link";
-import { AlertTriangle, ChevronLeft, Package, ReceiptText, ShoppingBag, TrendingUp, Store, Settings } from "lucide-react";
-import { getAllProducts } from "@/lib/store/catalog";
+import { AlertTriangle, ChevronLeft, Package, ReceiptText, ShoppingBag, TrendingUp, Store, Wallet } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { getAllProducts, isMissingTable } from "@/lib/store/catalog";
 import { formatIQD, isSoldOut, orderStatusLabel } from "@/lib/store/types";
 import { getOrders } from "./data";
 
 export const dynamic = "force-dynamic";
 
+/** Every order that was not cancelled, counted and summed in the database. */
+async function getRevenue(): Promise<{ total: number; count: number }> {
+  try {
+    const r = await prisma.store_orders.aggregate({
+      where: { status: { not: "cancelled" } },
+      _sum: { total: true },
+      _count: { _all: true },
+    });
+    return { total: r._sum.total ?? 0, count: r._count._all };
+  } catch (error) {
+    if (!isMissingTable(error)) console.error("[store] Failed to read revenue:", error);
+    return { total: 0, count: 0 };
+  }
+}
+
 export default async function StoreOverviewPage() {
-  const [{ products }, orders] = await Promise.all([getAllProducts(), getOrders(200)]);
+  const [{ products }, orders, revenue] = await Promise.all([getAllProducts(), getOrders(200), getRevenue()]);
   const list = orders ?? [];
 
   const active = products.filter((p) => p.is_active).length;
   const soldOut = products.filter((p) => isSoldOut(p));
   const lowStock = products.filter((p) => p.stock !== null && p.stock > 0 && p.stock <= p.low_stock_threshold);
-  const newOrders = list.filter((o) => o.status === "new").length;
+  const newOrders = list.filter((o) => !o.seen_at).length;
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   const monthSales = list
-    .filter((o) => (o.status === "confirmed" || o.status === "delivered") && new Date(o.created_at) >= monthStart)
+    .filter((o) => o.status !== "cancelled" && new Date(o.created_at) >= monthStart)
     .reduce((n, o) => n + o.total, 0);
 
   const stats = [
     { label: "طلبات جديدة", value: String(newOrders), icon: ReceiptText, href: "/admin/store/orders", tone: "primary" },
     { label: "مبيعات هذا الشهر", value: formatIQD(monthSales), icon: TrendingUp, href: "/admin/store/orders", tone: "success" },
+    { label: "الإيرادات الكلية", value: formatIQD(revenue.total), hint: `${revenue.count} طلب`, icon: Wallet, href: "/admin/store/orders", tone: "success" },
     { label: "منتجات معروضة", value: `${active} / ${products.length}`, icon: Package, href: "/admin/store/products", tone: "primary" },
     { label: "نفدت الكمية", value: String(soldOut.length), icon: AlertTriangle, href: "/admin/store/inventory", tone: soldOut.length ? "warning" : "muted" },
   ];
@@ -46,6 +63,7 @@ export default async function StoreOverviewPage() {
             <span className="ui-icon-tile ui-icon-tile--lit sa-stat-icon"><s.icon aria-hidden="true" /></span>
             <span className="sa-stat-label">{s.label}</span>
             <strong className="sa-stat-value">{s.value}</strong>
+            {"hint" in s && <span className="sa-hint">{s.hint}</span>}
           </Link>
         ))}
       </div>
@@ -99,9 +117,6 @@ export default async function StoreOverviewPage() {
               ))}
             </ul>
           )}
-          <Link href="/admin/store/settings" className="sa-settings-link">
-            <Settings aria-hidden="true" /> إعدادات المتجر — رقم واتساب، التوصيل، نصوص الواجهة
-          </Link>
         </section>
       </div>
     </div>

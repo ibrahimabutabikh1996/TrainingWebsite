@@ -252,11 +252,11 @@ export async function deleteProduct(id: string): Promise<Result> {
 /**
  * Moves an order along, and with it the stock and the customer's points.
  *
- * Stock is taken when the coach confirms (or delivers) an order — not when the
- * customer sends it, since an unanswered WhatsApp message is not a sale — and
- * given back if a taken order is cancelled. Points land on the customer's
- * balance when the order is delivered, and come off again if a delivered order
- * is moved back. Every one of those changes is written to its log, inside the
+ * Stock is taken when the customer sends the order (see the checkout route),
+ * given back if the order is cancelled, and taken again if a cancelled order is
+ * moved back to any other status. Points land on the customer's
+ * balance when the order is placed as delivered, come off again if it is
+ * cancelled, and return if it is moved back to delivered. Every one of those changes is written to its log, inside the
  * same transaction as the status.
  */
 export async function updateOrderStatus(id: string, status: string): Promise<Result> {
@@ -269,8 +269,8 @@ export async function updateOrderStatus(id: string, status: string): Promise<Res
       if (!order) throw new Error("not-found");
 
       const items = (Array.isArray(order.items) ? order.items : []) as unknown as OrderItem[];
-      const takes = (status === "confirmed" || status === "delivered") && !order.stock_applied;
-      const gives = (status === "cancelled" || status === "new") && order.stock_applied;
+      const takes = status !== "cancelled" && !order.stock_applied;
+      const gives = status === "cancelled" && order.stock_applied;
 
       if (takes || gives) {
         for (const item of items) {
@@ -326,6 +326,7 @@ export async function updateOrderStatus(id: string, status: string): Promise<Res
           status,
           stock_applied: takes ? true : gives ? false : order.stock_applied,
           points_awarded: awards ? true : reverses ? false : order.points_awarded,
+          seen_at: order.seen_at ?? new Date(),
         },
       });
     });
@@ -333,6 +334,19 @@ export async function updateOrderStatus(id: string, status: string): Promise<Res
     return { success: true };
   } catch (error) {
     if ((error as Error)?.message === "not-found") return { success: false, error: "الطلب غير موجود" };
+    return failure(error, "تعذّر تحديث الطلب");
+  }
+}
+
+/** Clears an order's "new" notice the first time the coach opens it. */
+export async function markOrderSeen(id: string): Promise<Result> {
+  if (!(await requireAdminAction())) return DENIED;
+  try {
+    await prisma.store_orders.updateMany({ where: { id: String(id), seen_at: null }, data: { seen_at: new Date() } });
+    revalidatePath("/admin/store", "layout");
+    revalidatePath("/admin/overview");
+    return { success: true };
+  } catch (error) {
     return failure(error, "تعذّر تحديث الطلب");
   }
 }
