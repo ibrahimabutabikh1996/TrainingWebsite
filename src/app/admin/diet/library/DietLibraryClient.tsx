@@ -135,7 +135,8 @@ export default function DietLibraryClient({
         return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
       }
       if (activeFilter === "name") return a.name.localeCompare(b.name, "ar");
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      /* Last touched first: a plan the coach just edited comes back to the top. */
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
 
   const handleDeletePlan = async () => {

@@ -128,7 +128,10 @@ export default function AdminCoursesClient({
       const bt = new Date(b.created_at).getTime();
       if (activeFilter === "oldest") return at - bt;
       if (activeFilter === "name") return a.name.localeCompare(b.name, "ar");
-      return bt - at; // newest first
+      /* Last saved first: a course the coach just edited comes back to the top. */
+      const au = new Date(a.updated_at ?? a.created_at).getTime();
+      const bu = new Date(b.updated_at ?? b.created_at).getTime();
+      return bu - au;
     });
 
   const handleDeleteCourse = async () => {

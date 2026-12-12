@@ -208,6 +208,8 @@ export async function saveCourseAction(data: {
           name: data.name,
           description,
           days_data: data.daysData,
+          /* Brings the course back to the top of the library. */
+          updated_at: new Date(),
         },
       });
     } else {

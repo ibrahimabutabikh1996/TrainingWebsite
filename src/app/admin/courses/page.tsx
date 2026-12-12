@@ -40,6 +40,7 @@ export default async function AdminCoursesPage() {
         description: true,
         days_data: true,
         created_at: true,
+        updated_at: true,
         created_by: true,
         created_by_name: true,
       },
@@ -51,6 +52,7 @@ export default async function AdminCoursesPage() {
       description: c.description ?? "",
       days_data: c.days_data ?? [],
       created_at: c.created_at.toISOString(),
+      updated_at: c.updated_at.toISOString(),
       /* The coach's badge on a staff member's work; "مشرف سابق" once that
          account is gone and only the copied name is left. */
       madeBy:
