@@ -79,11 +79,11 @@ function probeJpeg(bytes: Uint8Array): ProbeResult {
     }
 
     /* Start of scan: pixel data follows, no frame header will appear after it. */
-    if (marker === 0xda) break;
+    if (marker === 0xda) return { kind: "invalid", reason: "JPEG with no frame header" };
 
     offset += 2 + length;
   }
-  return { kind: "invalid", reason: "JPEG with no frame header" };
+  return { kind: "unknown" };
 }
 
 function probeWebp(bytes: Uint8Array): ProbeResult {
