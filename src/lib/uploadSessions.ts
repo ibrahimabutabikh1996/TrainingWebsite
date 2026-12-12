@@ -254,7 +254,7 @@ export async function issueSlot(
 
 export type ConfirmResult =
   | { ok: true; itemId: string; field: string; type: DetectedType; sizeBytes: number }
-  | { ok: false; status: 400 | 403 | 404 | 413; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 413; error: string };
 
 /** Removes an object and marks the slot rejected. Both, and in that order. */
 async function rejectItem(itemId: string, path: string, reason: string): Promise<void> {
@@ -307,7 +307,7 @@ export async function confirmItem(
     return { ok: false, status: 404, error: "الملف غير موجود" };
   }
   if (item.status === "attached" || item.status === "rejected") {
-    return { ok: false, status: 409 as 400, error: "تم البتّ في هذا الملف بالفعل" };
+    return { ok: false, status: 409, error: "تم البتّ في هذا الملف بالفعل" };
   }
 
   const { data: blob, error } = await supabaseAdmin.storage
@@ -356,7 +356,7 @@ export async function confirmItem(
   /* Magic bytes say the first few bytes look right; this says there is a real
      picture behind them. Formats it cannot parse come back `unknown` and stand
      on the signature alone. */
-  const probe = probeImage(detected.type, head);
+  const probe = probeImage(detected.type, head, sizeBytes <= PROBE_BYTES);
   if (probe.kind === "invalid") {
     await rejectItem(item.id, item.storage_path, `structure check failed: ${probe.reason}`);
     return { ok: false, status: 400, error: "الملف ليس صورة صالحة" };

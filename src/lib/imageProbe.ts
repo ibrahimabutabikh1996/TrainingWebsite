@@ -45,7 +45,7 @@ function probePng(bytes: Uint8Array): ProbeResult {
     : { kind: "invalid", reason: "implausible PNG dimensions" };
 }
 
-function probeJpeg(bytes: Uint8Array): ProbeResult {
+function probeJpeg(bytes: Uint8Array, complete: boolean): ProbeResult {
   /* Walk the marker chain to a Start-Of-Frame segment, which carries the size.
      Bounded by the buffer, so a malformed chain ends the loop rather than
      spinning in it. */
@@ -83,7 +83,7 @@ function probeJpeg(bytes: Uint8Array): ProbeResult {
 
     offset += 2 + length;
   }
-  return { kind: "unknown" };
+  return complete ? { kind: "invalid", reason: "JPEG with no frame header" } : { kind: "unknown" };
 }
 
 function probeWebp(bytes: Uint8Array): ProbeResult {
@@ -129,10 +129,10 @@ function probeGif(bytes: Uint8Array): ProbeResult {
  * Reads the structural header of `type` out of `bytes` (the first few KB of the
  * object are enough).
  */
-export function probeImage(type: string, bytes: Uint8Array): ProbeResult {
+export function probeImage(type: string, bytes: Uint8Array, complete: boolean): ProbeResult {
   switch (type) {
     case "png": return probePng(bytes);
-    case "jpeg": return probeJpeg(bytes);
+    case "jpeg": return probeJpeg(bytes, complete);
     case "webp": return probeWebp(bytes);
     case "gif": return probeGif(bytes);
     /* HEIC is a box structure whose dimensions sit behind an item-properties
