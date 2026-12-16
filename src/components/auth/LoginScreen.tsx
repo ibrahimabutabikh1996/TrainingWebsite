@@ -8,7 +8,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { PreviewBar } from "@/components/ui/PreviewBar";
 import { safeMediaUrl } from "@/lib/richText";
 import { optimizedSrc, optimizedSrcSet } from "@/lib/imageOptim";
-import { getLandingContent } from "@/app/admin/cms/actions";
+import { getPublicLandingContent } from "@/app/admin/cms/actions";
 import { usePreviewGuard } from "@/hooks/usePreviewGuard";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
@@ -64,7 +64,7 @@ export function LoginScreen({ isPreview = false, initialCmsData = null }: Props)
 
       /* No draft, or not a preview: show what is actually published, which is
          the honest answer to "what would a visitor see". */
-      const res = await getLandingContent();
+      const res = await getPublicLandingContent();
       if (res) {
         /* The stored column is a free-form JSON value; only an object is usable
            as content, so anything else is treated as absent. */
@@ -110,6 +110,13 @@ export function LoginScreen({ isPreview = false, initialCmsData = null }: Props)
       }
     : {};
 
+  /* "تسجيل جديد" leads to whichever section the coach has on: a section that is
+     switched off is not on the home page, so a link to it would go nowhere. */
+  const registerHref =
+    cmsData?.section_membership_active !== "false" ? "/#membership"
+    : cmsData?.section_offers_active !== "false" ? "/#offers"
+    : "/";
+
   return (
     <div className="page">
       {/* Noise overlay */}
@@ -139,7 +146,7 @@ export function LoginScreen({ isPreview = false, initialCmsData = null }: Props)
         <div className="nav-actions">
           {/* Not in the coach's preview: it would offer to install from the panel. */}
           {!isPreview && <InstallAppButton />}
-          <Link href="/#membership" className="btn-nav-register">
+          <Link href={registerHref} className="btn-nav-register">
             تسجيل جديد
           </Link>
         </div>
@@ -172,7 +179,7 @@ export function LoginScreen({ isPreview = false, initialCmsData = null }: Props)
           the visitor sees it, which is the point of previewing it. */}
       <div className="panel-form" inert={isPreview}>
         <Suspense fallback={<div>جاري التحميل...</div>}>
-          <LoginForm />
+          <LoginForm registerHref={registerHref} />
         </Suspense>
       </div>
 

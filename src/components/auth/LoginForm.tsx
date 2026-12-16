@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 
-export function LoginForm() {
+export function LoginForm({ registerHref }: { registerHref: string }) {
   const { login, isLoading, error, setError } = useAuth();
 
   
@@ -155,7 +155,7 @@ export function LoginForm() {
           <div className="or-line"></div>
         </div>
 
-        <Link href="/#membership" className="btn-register-card">
+        <Link href={registerHref} className="btn-register-card">
           تسجيل جديد في الخطط
         </Link>
       </form>

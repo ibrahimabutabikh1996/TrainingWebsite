@@ -1,5 +1,5 @@
 import { getLandingContent } from "../admin/cms/actions";
-import { resolvePlanNames } from "@/lib/planNames";
+import { isOfferValue, resolvePlanNames, type PlanNames } from "@/lib/planNames";
 import FormClient from "./FormClient";
 import type { JsonRecord } from "@/types";
 
@@ -20,11 +20,29 @@ import type { JsonRecord } from "@/types";
  */
 export const dynamic = "force-dynamic";
 
-export default async function FormPage() {
+export default async function FormPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const settings = await getLandingContent();
-  const planNames = resolvePlanNames(
-    settings ? (settings.content_ar as JsonRecord) : null,
-  );
+  const content = settings ? (settings.content_ar as JsonRecord) : null;
+  let planNames = resolvePlanNames(content);
+
+  /* The picker offers only what the home page offers: a section switched off
+     takes its plans out of the list. Not for a renewal, where the subscriber may
+     be on one of those plans, nor for a link that already names its plan. */
+  const { plan, renew } = await searchParams;
+  if (!plan && renew !== "true") {
+    const offered: PlanNames = Object.fromEntries(
+      Object.entries(planNames).filter(
+        ([value]) => content?.[`section_${isOfferValue(value) ? "offers" : "membership"}_active`] !== "false",
+      ),
+    );
+    /* With both sections off the list stays whole: an empty one would leave a
+       required field nobody could fill. */
+    if (Object.keys(offered).length > 0) planNames = offered;
+  }
 
   return <FormClient planNames={planNames} />;
 }
