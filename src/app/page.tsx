@@ -1,8 +1,7 @@
-import { getLandingContent } from "./admin/cms/actions";
+import { getPublicLandingContent } from "./admin/cms/actions";
 import LandingClient from "./LandingClient";
 import { getActiveProducts } from "@/lib/store/catalog";
 import { toShowcaseProduct } from "@/lib/storePromo";
-import type { JsonRecord } from "@/types";
 
 /**
  * Rendered per request, not once at build.
@@ -27,7 +26,7 @@ export default async function LandingPage() {
   /* The store card's three products are the coach's picks from the store
      (`store_promo_product1..3`), so it needs the store's active products —
      only what drawing one takes. Read alongside the content, not after it. */
-  const [settings, products] = await Promise.all([getLandingContent(), getActiveProducts()]);
-  const initialCmsData = settings ? (settings.content_ar as JsonRecord) : null;
+  const [settings, products] = await Promise.all([getPublicLandingContent(), getActiveProducts()]);
+  const initialCmsData = settings ? settings.content_ar : null;
   return <LandingClient initialCmsData={initialCmsData} storeProducts={products.map(toShowcaseProduct)} />;
 }

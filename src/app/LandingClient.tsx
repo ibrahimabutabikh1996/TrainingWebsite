@@ -3,7 +3,7 @@ import type { JsonRecord, Testimonial } from "@/types";
 import "./landing.css";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { getLandingContent } from "./admin/cms/actions";
+import { getPublicLandingContent } from "./admin/cms/actions";
 import { useAuth } from "@/hooks/useAuth";
 import { isAdminUsername, useCurrentUsername } from "@/lib/clientSession";
 import { RICH_TEXT_KEYS, safeMediaUrl, setRichText, setText } from "@/lib/richText";
@@ -563,6 +563,10 @@ export default function LandingClient({
 
   const [cmsData, setCmsData] = useState<JsonRecord | null>(initialCmsData || null);
   const activeData = { ...defaultContent, ...(cmsData || initialCmsData || {}) };
+  /* A section switched off is left out of a visitor's page, not just hidden: its
+     text would still be in the page source. The preview keeps it, hidden, so
+     switching it on there shows it at once. */
+  const sectionInPage = (name: string) => isPreview || activeData[`section_${name}_active`] !== "false";
 
   /* Scrolling the plan row.
    *
@@ -721,7 +725,7 @@ export default function LandingClient({
         !!localStorage.getItem("cms_preview_data"));
 
     if (!previewingDraft) {
-      getLandingContent().then((res) => {
+      getPublicLandingContent().then((res) => {
         /* The column holds free-form JSON; only an object is usable as content. */
         const asRecord = (v: unknown): JsonRecord =>
           v && typeof v === "object" && !Array.isArray(v)
@@ -1409,6 +1413,7 @@ export default function LandingClient({
         </section>
 
         {/* MEET THE COACH */}
+        {sectionInPage("coach") && (
         <section id="coach" style={{ display: activeData.section_coach_active === "false" ? "none" : undefined }}>
           {/* The soft texture behind the section, and the parallax layer
               furthest from the reader. It replaced an oversized English word —
@@ -1490,6 +1495,7 @@ export default function LandingClient({
             </div>
           </div>
         </section>
+        )}
 
         {/* TESTIMONIALS
             The markup for this section was missing while landing.css carried a
@@ -1502,7 +1508,7 @@ export default function LandingClient({
             heading over an empty rail is worse than no section at all. It
             appears on its own as soon as the first one is added in the content
             manager. */}
-        {testimonials.length > 0 && (
+        {testimonials.length > 0 && sectionInPage("testimonials") && (
           <section
             id="testimonials"
             style={{ display: activeData.section_testimonials_active === "false" ? "none" : undefined }}
@@ -1624,6 +1630,7 @@ export default function LandingClient({
         )}
 
         {/* MEMBERSHIP */}
+        {sectionInPage("membership") && (
         <section id="membership" style={{ display: activeData.section_membership_active === "false" ? "none" : undefined }}>
           <div
             className="section-texture"
@@ -1776,8 +1783,10 @@ export default function LandingClient({
             </div>
           </div>
         </section>
+        )}
 
         {/* OFFERS */}
+        {sectionInPage("offers") && (
         <section id="offers" style={{ display: activeData.section_offers_active === "false" ? "none" : undefined }}>
           <div
             className="section-texture"
@@ -1905,11 +1914,15 @@ export default function LandingClient({
             </div>
           </div>
         </section>
+        )}
 
         {/* STORE — one card that leads into the supplements store. */}
+        {sectionInPage("store") && (
         <StoreShowcase hidden={activeData.section_store_active === "false"} content={activeData} products={storeProducts} />
+        )}
 
         {/* CONTACT */}
+        {sectionInPage("contact") && (
         <section id="contact" style={{ display: activeData.section_contact_active === "false" ? "none" : undefined }}>
           <div
             className="section-texture"
@@ -2026,6 +2039,7 @@ export default function LandingClient({
             </div>
           </div>
         </section>
+        )}
       </main>
 
       {/* FOOTER */}

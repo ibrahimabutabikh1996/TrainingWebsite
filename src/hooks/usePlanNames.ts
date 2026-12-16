@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getLandingContent } from "@/app/admin/cms/actions";
+import { getPublicLandingContent } from "@/app/admin/cms/actions";
 import { DEFAULT_PLAN_NAMES, resolvePlanNames, type PlanNames } from "@/lib/planNames";
 import type { JsonRecord } from "@/types";
 
@@ -22,7 +22,7 @@ import type { JsonRecord } from "@/types";
  * is a label. On the form it would be the name in a message about to be sent to
  * the coach, which is why the form does not use this.
  *
- * `getLandingContent` is a server action with no admin guard — the landing page
+ * `getPublicLandingContent` is a server action with no admin guard — the landing page
  * calls it from the browser too — so this costs one round trip and reads
  * nothing a visitor could not already see.
  */
@@ -32,7 +32,7 @@ export function usePlanNames(): PlanNames {
   useEffect(() => {
     let cancelled = false;
 
-    getLandingContent()
+    getPublicLandingContent()
       .then((settings) => {
         if (cancelled || !settings) return;
         setNames(resolvePlanNames(settings.content_ar as JsonRecord));

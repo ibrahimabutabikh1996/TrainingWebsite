@@ -7,6 +7,7 @@ import { requireAdminAction } from "@/lib/authGuard";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, PUBLIC_MEDIA_BUCKET, storagePathOf } from "@/lib/supabaseAdmin";
 import { storeCmsMedia } from "@/lib/cmsMedia";
+import { publicLandingContent } from "@/lib/publicLanding";
 import { r2Delete, r2KeyOf, r2List, r2PublicUrl, R2_MEDIA_PREFIX } from "@/lib/r2";
 
 /* These run against the service-role Supabase client, which is above every
@@ -15,8 +16,9 @@ import { r2Delete, r2KeyOf, r2List, r2PublicUrl, R2_MEDIA_PREFIX } from "@/lib/r
    open write to the project's storage and `saveLandingContent` was an open edit
    to the public home page.
  *
- * `getLandingContent` is deliberately left open: it returns the text and images
- * the landing page shows every visitor anyway. */
+ * `getPublicLandingContent` and `getLandingContent` are deliberately left open,
+ * so neither returns the whole document. Every export of this file can be called
+ * from outside by anyone who has its id, whether or not a page uses it. */
 
 /**
  * How much the landing content may weigh, serialised.
@@ -88,16 +90,40 @@ export async function saveLandingContent(contentAr: JsonRecord) {
   }
 }
 
-export async function getLandingContent() {
+/* The whole stored document. Not exported, so it has no public address. */
+async function readLandingContent(): Promise<JsonRecord | null> {
   try {
     const settings = await prisma.site_settings.findUnique({
       where: { id: "landing_content" },
     });
-    return settings;
+    const content = settings?.content_ar;
+    if (!content || typeof content !== "object" || Array.isArray(content)) return null;
+    return content as JsonRecord;
   } catch (error) {
     console.error("Failed to fetch landing content:", error);
     return null;
   }
+}
+
+/** The landing content as a visitor may have it — see `publicLandingContent`. */
+export async function getPublicLandingContent(): Promise<{ content_ar: JsonRecord } | null> {
+  const content = await readLandingContent();
+  return content ? { content_ar: publicLandingContent(content) } : null;
+}
+
+/**
+ * The same, plus the names of plans that are no longer offered — the screens
+ * that show an existing subscriber need them, see `resolvePlanDisplayNames`.
+ *
+ * Not the whole document, so never save what this returns.
+ */
+export async function getLandingContent(): Promise<{ content_ar: JsonRecord } | null> {
+  const content = await readLandingContent();
+  if (!content) return null;
+  const names = Object.fromEntries(
+    Object.entries(content).filter(([key, value]) => /^card\d+_badge$/.test(key) && value),
+  );
+  return { content_ar: { ...names, ...publicLandingContent(content) } };
 }
 
 /**
