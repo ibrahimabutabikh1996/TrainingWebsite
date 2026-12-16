@@ -319,6 +319,18 @@ export function lineKey(productId: string, size: string | null, flavor: string |
 
 export const MAX_LINE_QTY = 20;
 
+/** A product as a visitor's browser gets it. The page needs the count to say
+ *  what is left and to stop an order past it, and no order line goes over
+ *  MAX_LINE_QTY — so a larger count is never sent. */
+export function forVisitor(product: StoreProduct): StoreProduct {
+  const cap = (qty: number) => Math.min(qty, MAX_LINE_QTY);
+  return {
+    ...product,
+    stock: product.stock === null ? null : cap(product.stock),
+    variant_stock: product.variant_stock.map((v) => ({ ...v, qty: cap(v.qty) })),
+  };
+}
+
 export const ORDER_STATUSES = [
   { key: "delivered", label: "تم التسليم" },
   { key: "cancelled", label: "ملغي" },

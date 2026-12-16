@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getActiveProducts } from "@/lib/store/catalog";
+import { forVisitor } from "@/lib/store/types";
 import ProductShowcase from "./ProductShowcase";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const products = await getActiveProducts();
+  const products = (await getActiveProducts()).map(forVisitor);
   const product = products.find((p) => p.slug === slug);
   if (!product) notFound();
 
