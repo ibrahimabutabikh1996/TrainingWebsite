@@ -90,7 +90,7 @@ export default async function AdminBuilderPage({
     const templateRows = await prisma.courses.findMany({
       /* A staff member starts only from courses they made. */
       where: ownWorkScope(session),
-      orderBy: { created_at: "desc" },
+      orderBy: { updated_at: "desc" },
       select: { id: true, name: true, description: true, days_data: true, created_at: true },
     });
     templates = templateRows.map((c) => ({

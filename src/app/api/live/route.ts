@@ -124,7 +124,7 @@ async function panelFingerprint(): Promise<string> {
     SELECT md5(
       (SELECT count(*)::text || ':' || COALESCE(max(created_at)::text, '')
          FROM public.profiles) || '|' ||
-      (SELECT count(*)::text || ':' || COALESCE(max(created_at)::text, '')
+      (SELECT count(*)::text || ':' || COALESCE(max(updated_at)::text, '')
          FROM public.courses) || '|' ||
       (SELECT count(*)::text FROM public.exercises) || '|' ||
       (SELECT count(*)::text FROM public.nutrition_sources) || '|' ||
