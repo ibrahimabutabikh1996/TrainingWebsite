@@ -19,42 +19,11 @@
 
 /* ── Over the whole page ───────────────────────────────────────────────────
    The falling snow and the frost are in seasonal/seasonal.css, shared with the
-   rest of the site. The greeting the sleigh gives sits in its own fixed layer,
-   at the snow's level. */
-.xmas-greet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  pointer-events: none;
-}
-
-.xmas-greet {
-  position: absolute;
-  translate: -50% -100%;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--glass-solid);
-  -webkit-backdrop-filter: var(--glass-solid-blur);
-  backdrop-filter: var(--glass-solid-blur);
-  border: 1px solid var(--glass-border-strong);
-  color: var(--text);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  white-space: nowrap;
-  box-shadow: var(--elev-2);
-  animation: xmasGreet 2.4s var(--ease-out) forwards;
-}
-
-@keyframes xmasGreet {
-  0% { opacity: 0; transform: translateY(8px) scale(0.92); }
-  15% { opacity: 1; transform: translateY(-6px) scale(1); }
-  75% { opacity: 1; transform: translateY(-14px) scale(1); }
-  100% { opacity: 0; transform: translateY(-28px) scale(0.98); }
-}
+   rest of the site. */
 
 /* ── Inside the hero ───────────────────────────────────────────────────────
    The hero already clips (`overflow: hidden`) and stacks its photo at 0, its
-   scrim at 1 and its text at 2. Lights and sleigh sit with the scrim, the snow
+   scrim at 1 and its text at 2. The lights sit with the scrim, the snow
    bank just above it, all under the text and the scroll cue (3). */
 .xmas-hero {
   position: absolute;
@@ -157,54 +126,6 @@
 .xmas-gifts svg * {
   pointer-events: visiblePainted;
   cursor: pointer;
-}
-
-/* Santa's sleigh (SantaSleigh — a Lottie animation of the reindeer running)
-   crosses the sky left to right, is off-screen a while, then comes back right
-   to left, mirrored so it still faces where it is going, and rests off-screen
-   again. The track does the travelling, `.xmas-sleigh` the gentle bob.
-   Physical `left`, not logical: the direction follows the drawing, not the
-   reading order. */
-.xmas-sleigh-track {
-  position: absolute;
-  top: 18%;
-  left: 0;
-  width: clamp(230px, 38vw, 520px);
-  translate: -110% 0;
-  animation: xmasFly 46s linear infinite;
-  animation-delay: 2s;
-}
-.xmas-sleigh {
-  display: block;
-  width: 100%;
-  animation: xmasBob 2.8s ease-in-out infinite;
-}
-@keyframes xmasFly {
-  0% { translate: -110% 40px; scale: 1 1; }
-  30% { translate: 105vw -36px; scale: 1 1; }
-  30.01% { translate: 105vw -10px; scale: -1 1; }
-  42% { translate: 105vw -10px; scale: -1 1; }
-  72% { translate: -110% 34px; scale: -1 1; }
-  72.01% { translate: -110% 40px; scale: 1 1; }
-  100% { translate: -110% 40px; scale: 1 1; }
-}
-
-/* The Lottie player's box: the drawing's own colours, with a soft shadow to
-   lift it off the photograph. The SVG lottie-web draws fills it. */
-.xmas-santa {
-  width: 100%;
-  aspect-ratio: 584 / 310; /* SantaSleigh's VIEWBOX */
-  cursor: pointer;
-  filter: drop-shadow(0 8px 10px rgba(2, 6, 23, 0.5));
-}
-.xmas-santa svg {
-  display: block;
-  width: 100% !important; /* lottie-web writes its own inline size */
-  height: 100% !important;
-}
-@keyframes xmasBob {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-10px) rotate(1deg); }
 }
 
 .xmas-snowbank {
@@ -451,8 +372,6 @@
 @media (max-width: 640px) {
   .xmas-lights { top: calc(60px + env(safe-area-inset-top)); height: 46px; }
   .xmas-bulb:nth-child(even of .xmas-bulb) { display: none; }
-  /* Above the heading, through the lights: lower, it passes behind the text. */
-  .xmas-sleigh-track { top: calc(56px + env(safe-area-inset-top)); width: 78vw; }
   .xmas-balls { width: 104px; top: calc(48px + env(safe-area-inset-top)); }
   .xmas-gifts { width: 84px; bottom: 30%; inset-inline-end: 4%; }
   .xmas-lights.xmas-section-lights { height: 30px; }
@@ -461,7 +380,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .xmas-sleigh-track { display: none; }
   .xmas-bulb { animation: none; }
   .xmas-icicle-drop { display: none; }
   .xmas-btn-snow path[data-state] { animation: none; }

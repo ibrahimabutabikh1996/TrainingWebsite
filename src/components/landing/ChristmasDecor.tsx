@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { keyOf, useAnchoredBox, useMatchingElements } from "@/components/seasonal/anchors";
 import { frostPath, seeded, snowflakePath } from "@/components/seasonal/crystals";
 import { snowBurst } from "@/components/seasonal/SnowCanvas";
-import SantaSleigh from "./SantaSleigh";
 
 /* The landing page's Christmas dressing below the hero — see ChristmasEffect,
  * which mounts all of it. Every piece is attached to markup LandingClient
@@ -1037,7 +1036,7 @@ export default function ChristmasDecor() {
  * The same dressing on the customer's store, mounted by SeasonalLayer under
  * the same switch. Only the header and the page itself: the cart drawer and
  * the checkout are places people work, like the panels. The stage (the
- * store's hero) gets a string of lights and Santa's sleigh. */
+ * store's hero) gets a string of lights. */
 
 const STORE_DRESSINGS: Dressing[] = [
   {
@@ -1058,11 +1057,6 @@ function StoreStageDecor() {
         createPortal(
           <div className="xmas-scope xmas-hero" aria-hidden="true">
             <Lights className="xmas-lights xmas-section-lights" count={15} swags={4} />
-            <div className="xmas-sleigh-track">
-              <div className="xmas-sleigh">
-                <SantaSleigh />
-              </div>
-            </div>
           </div>,
           stage,
           keyOf(stage)
