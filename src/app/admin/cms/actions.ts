@@ -1,14 +1,14 @@
 "use server";
 
-import { PLACEHOLDER_IMAGE } from "@/lib/placeholderImage";
 import type { JsonRecord } from "@/types";
 import { prisma } from "@/lib/db";
 import { requireAdminAction } from "@/lib/authGuard";
 import { revalidatePath } from "next/cache";
-import { supabaseAdmin, PUBLIC_MEDIA_BUCKET, storagePathOf } from "@/lib/supabaseAdmin";
+import { supabaseAdmin, PUBLIC_MEDIA_BUCKET } from "@/lib/supabaseAdmin";
 import { storeCmsMedia } from "@/lib/cmsMedia";
 import { publicLandingContent } from "@/lib/publicLanding";
-import { r2Delete, r2KeyOf, r2List, r2PublicUrl, R2_MEDIA_PREFIX } from "@/lib/r2";
+import { r2List, r2PublicUrl, R2_MEDIA_PREFIX } from "@/lib/r2";
+import { deleteLibraryFileServer } from "./mediaActions";
 
 /* These run against the service-role Supabase client, which is above every
    storage policy — so the only thing standing between a caller and the bucket
@@ -281,88 +281,7 @@ export async function listImagesServer(): Promise<MediaListing> {
   }
 }
 
+/** Deletes the picture a field shows — the library's own delete, see `mediaActions`. */
 export async function deleteImageServer(publicUrl: string): Promise<boolean> {
-  if (!(await requireAdminAction("cms.edit"))) return false;
-
-  try {
-    /* Resolved through `storagePathOf`, which understands both the current
-       public-media address and the one the CMS wrote before the buckets were
-       split — so a row stored under the old shape still deletes. */
-    const r2Key = r2KeyOf(publicUrl);
-    const filePath = r2Key ? null : storagePathOf(publicUrl);
-    if (!r2Key && !filePath) return false;
-
-    /* A testimonial clip lives in R2, everything else in the Supabase bucket. */
-    const { error } = r2Key
-      ? await r2Delete(r2Key)
-      : await supabaseAdmin.storage
-          .from(PUBLIC_MEDIA_BUCKET)
-          .remove([filePath!]);
-
-    if (error) {
-      console.error('Error securely deleting image:', error);
-      return false;
-    }
-
-    // 1. Clean up from database site_settings — the published page and the
-    //    unpublished draft alike, or publishing the draft would bring the
-    //    deleted file's address back onto the page.
-    for (const rowId of ["landing_content", DRAFT_ID]) {
-    try {
-      const settings = await prisma.site_settings.findUnique({
-        where: { id: rowId },
-      });
-
-      if (settings) {
-        const contentAr = settings.content_ar as JsonRecord || {};
-
-        // Recursive helper to clean up matching image URL from JSON content
-        const removeUrl = (obj: JsonRecord): boolean => {
-          if (typeof obj !== 'object' || obj === null) return false;
-          let localChanged = false;
-          for (const key in obj) {
-            if (obj[key] === publicUrl) {
-              obj[key] = PLACEHOLDER_IMAGE;
-              localChanged = true;
-            } else if (typeof obj[key] === 'object' && obj[key] !== null) {
-              if (removeUrl(obj[key])) {
-                localChanged = true;
-              }
-            }
-          }
-          return localChanged;
-        };
-
-        if (removeUrl(contentAr)) {
-          await prisma.site_settings.update({
-            where: { id: rowId },
-            data: {
-              content_ar: contentAr,
-            },
-          });
-          if (rowId === "landing_content") revalidatePath("/");
-          console.log(`Cleaned up deleted image URL from site_settings (replaced with placeholder): ${publicUrl}`);
-        }
-      }
-    } catch (dbError) {
-      console.error('Error cleaning up image from site_settings:', dbError);
-    }
-    }
-
-    // 2. Clean up from courses cover_image if any course uses it
-    try {
-      await prisma.courses.updateMany({
-        where: { cover_image: publicUrl },
-        data: { cover_image: PLACEHOLDER_IMAGE },
-      });
-    } catch (dbError) {
-      console.error('Error cleaning up image from courses:', dbError);
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Exception during secure image deletion:', error);
-    return false;
-  }
+  return (await deleteLibraryFileServer(publicUrl)).ok;
 }
-

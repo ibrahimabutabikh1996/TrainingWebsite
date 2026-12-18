@@ -52,10 +52,11 @@ export async function uploadMediaWithProgress(
        request body over ~4.5 MB, which a testimonial video easily is. The app
        names the slot first and checks the stored file afterwards — see
        `issueCmsMediaSlot` in `@/lib/cmsMedia`. */
-    /* Video and audio wait in R2 instead of Supabase, so a testimonial clip
-       costs no Supabase egress even on the way in — see `CmsMediaTarget` in
+    /* Everything waits in R2 instead of Supabase, pictures included, so an
+       upload costs no Supabase egress even on the way in. `av` is the R2 slot's
+       name from when only clips used it — see `CmsMediaTarget` in
        `@/lib/cmsMedia`. */
-    const target = /^(video|audio)\//.test(prepared.type) ? "av" : "image";
+    const target = "av";
 
     const slotResponse = await fetch("/api/admin/media", {
       method: "POST",

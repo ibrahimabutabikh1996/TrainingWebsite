@@ -1,8 +1,8 @@
 "use client";
-import type { JsonRecord, Testimonial } from "@/types";
+import { testimonialImages, type JsonRecord, type Testimonial } from "@/types";
 import "./landing.css";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getPublicLandingContent } from "./admin/cms/actions";
 import { useAuth } from "@/hooks/useAuth";
 import { isAdminUsername, useCurrentUsername } from "@/lib/clientSession";
@@ -24,6 +24,8 @@ import { StoreShowcase } from "@/components/landing/StoreShowcase";
 import { StoreHeroButton } from "@/components/landing/StoreHeroButton";
 import type { ShowcaseProduct } from "@/lib/storePromo";
 import { PreviewBar } from "@/components/ui/PreviewBar";
+import { Icon } from "@/components/Icon";
+import { hasRealImage } from "@/lib/placeholderImage";
 import { usePreviewGuard } from "@/hooks/usePreviewGuard";
 import { useInlineEditor } from "@/hooks/useInlineEditor";
 import dynamic from "next/dynamic";
@@ -232,60 +234,319 @@ function sameContent(a: JsonRecord | null, b: JsonRecord): boolean {
  * reserving room for something that is never going to arrive, which is the
  * difference between a card that looks short and a card that looks broken. */
 function TestimonialMedia({
-  type,
-  url,
-  alt,
+  testimonial,
+  onOpen,
 }: {
-  type: string;
-  url: string;
-  alt: string;
+  testimonial: Testimonial;
+  onOpen: (images: string[], index: number) => void;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  const { type, media_url: url } = testimonial;
+  const [failedClip, setFailedClip] = useState(false);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+
+  const images =
+    type === "image" || type === "audio"
+      ? testimonialImages(testimonial).filter((src) => !failedImages.includes(src))
+      : [];
+  const clip = (type === "video" || type === "audio") && url && !failedClip ? url : null;
+  if (images.length === 0 && !clip) return null;
 
   return (
     <div className="testimonial-media">
-      {type === "image" && (
+      {images.length > 0 && (
         /* Uploaded from a phone at full camera resolution and shown in a card a
            third that wide — through the optimiser like every other photograph
            on this page. */
-        <img
-          className="testimonial-media-img"
-          src={optimizedSrc(url, 828)}
-          srcSet={optimizedSrcSet(url)}
-          sizes="(max-width: 680px) 92vw, 400px"
-          alt={alt}
-          loading="lazy"
-          onError={() => setFailed(true)}
+        <button
+          type="button"
+          className="testimonial-shot"
+          onClick={() => onOpen(images, 0)}
+          aria-label={images.length > 1 ? `عرض الصور (${images.length})` : "عرض الصورة كاملة"}
+        >
+          <img
+            className="testimonial-media-img"
+            src={optimizedSrc(images[0], 828)}
+            srcSet={optimizedSrcSet(images[0])}
+            sizes="(max-width: 680px) 92vw, 400px"
+            alt={testimonial.author_name || "نتيجة مشترك"}
+            loading="lazy"
+            onError={() => setFailedImages((prev) => [...prev, images[0]])}
+          />
+          <span className="testimonial-shot-badge" aria-hidden="true">
+            <Icon name={images.length > 1 ? "photo_library" : "zoom_in"} />
+            {images.length > 1 && <span>{images.length}</span>}
+          </span>
+        </button>
+      )}
+      {clip && type === "video" && (
+        <TestimonialVideo
+          key={`${clip} ${testimonial.poster_url ?? ""}`}
+          url={clip}
+          poster={hasRealImage(testimonial.poster_url) ? testimonial.poster_url : null}
+          onFail={() => setFailedClip(true)}
         />
       )}
-      {/* `metadata` rather than `none` below, and only because the shape now
-          depends on it. A video that has loaded nothing reports no natural
-          ratio — measured, not assumed: `videoWidth` and `videoHeight` are both
-          0 — so the stylesheet's `auto` has nothing to resolve against and the
-          card would sit at the fallback until someone pressed play, then jump to
-          the real shape under them. This asks for the headers only, not the
-          clip; the frames still wait for the visitor. */}
-      {type === "video" && (
-        <video
-          className="testimonial-video"
-          src={`${url}#t=0.1`}
-          controls
-          preload="metadata"
-          onError={() => setFailed(true)}
-        />
-      )}
-      {type === "audio" && (
+      {clip && type === "audio" && (
         <audio
           className="testimonial-audio"
-          src={url}
+          src={clip}
           controls
           preload="none"
-          onError={() => setFailed(true)}
+          onError={() => setFailedClip(true)}
         />
       )}
     </div>
   );
+}
+
+/* A clip, behind its cover when the coach gave it one.
+ *
+ * The player is in the page from the start, hidden, rather than mounted on the
+ * press: Safari only lets a clip start with sound from a `play()` inside the
+ * press itself. */
+function TestimonialVideo({ url, poster, onFail }: { url: string; poster: string | null; onFail: () => void }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [covered, setCovered] = useState(poster !== null);
+
+  const play = () => {
+    setCovered(false);
+    /* Refused or interrupted, the player is on screen with its own button. */
+    ref.current?.play().catch(() => {});
+  };
+
+  return (
+    <>
+      {poster && covered && (
+        <button type="button" className="testimonial-cover" onClick={play} aria-label="تشغيل الفيديو">
+          <img
+            src={optimizedSrc(poster, 828)}
+            srcSet={optimizedSrcSet(poster)}
+            sizes="(max-width: 680px) 92vw, 400px"
+            alt=""
+            loading="lazy"
+            onError={() => setCovered(false)}
+          />
+          <span className="testimonial-cover-play" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+            </svg>
+          </span>
+        </button>
+      )}
+      {/* `metadata` rather than `none` when there is no cover, and only because
+          the shape depends on it. A video that has loaded nothing reports no
+          natural ratio — measured, not assumed: `videoWidth` and `videoHeight`
+          are both 0 — so the stylesheet's `auto` has nothing to resolve against
+          and the card would sit at the fallback until someone pressed play, then
+          jump to the real shape under them. This asks for the headers only, not
+          the clip; the frames still wait for the visitor. Behind a cover there
+          is no shape to hold, so nothing is fetched until the press. */}
+      <video
+        ref={ref}
+        className="testimonial-video"
+        src={poster ? url : `${url}#t=0.1`}
+        controls
+        playsInline
+        hidden={covered}
+        preload={covered ? "none" : "metadata"}
+        onError={onFail}
+      />
+    </>
+  );
+}
+
+/* How far a row has travelled from its beginning, in either right-to-left
+   convention — see the plans row in LandingClient. */
+const scrollStart = (el: HTMLElement) => {
+  const max = el.scrollWidth - el.clientWidth;
+  if (getComputedStyle(el).direction !== "rtl") return el.scrollLeft;
+  return el.scrollLeft <= 0 ? -el.scrollLeft : max - el.scrollLeft;
+};
+
+/* One kind of result in a row of its own, scrolled the same way as the plans:
+   its own ref and flags, measured from the element, and one card per press. */
+function TestimonialRow({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [scroll, setScroll] = useState({ scrollable: false, atStart: true, atEnd: true });
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const start = scrollStart(el);
+      setScroll({
+        scrollable: max > 2,
+        atStart: start <= 1,
+        atEnd: start >= max - 1,
+      });
+    };
+
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [count]);
+
+  const scrollRow = (direction: 1 | -1) => {
+    const el = rowRef.current;
+    if (!el) return;
+    const card = el.querySelector<HTMLElement>(".testimonial-card");
+    const step = card ? card.getBoundingClientRect().width + 24 : el.clientWidth;
+    const physical = getComputedStyle(el).direction === "rtl" ? -direction : direction;
+    el.scrollBy({ left: physical * step, behavior: "smooth" });
+  };
+
+  return (
+    <div className="testimonials-row">
+      <h3 className="testimonials-row-title">{title}</h3>
+      <div className="membership-scroller">
+        <button
+          type="button"
+          className="membership-nav membership-nav--prev"
+          onClick={() => scrollRow(-1)}
+          disabled={scroll.atStart}
+          hidden={!scroll.scrollable}
+          aria-label={`${title}: عرض السابق`}
+        >
+          <Icon name="chevron_right" />
+        </button>
+        <button
+          type="button"
+          className="membership-nav membership-nav--next"
+          onClick={() => scrollRow(1)}
+          disabled={scroll.atEnd}
+          hidden={!scroll.scrollable}
+          aria-label={`${title}: عرض التالي`}
+        >
+          <Icon name="chevron_left" />
+        </button>
+        <div
+          className={`testimonials-grid membership-grid--scroll${scroll.atStart ? "" : " is-faded-start"}${scroll.atEnd ? "" : " is-faded-end"}`}
+          ref={rowRef}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* The window a result's picture opens in: the whole picture, and what the
+ * result says under it.
+ *
+ * A native <dialog>, so the page behind is inert, Escape closes it and focus
+ * returns to the card it came from. Every way out goes through `close()`, and
+ * `onClose` follows from the event that fires. */
+function TestimonialWindow({
+  testimonial,
+  images,
+  startIndex,
+  onClose,
+}: {
+  testimonial: Testimonial;
+  images: string[];
+  startIndex: number;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const [index, setIndex] = useState(startIndex);
+  const many = images.length > 1;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  const step = (by: 1 | -1) => setIndex((i) => (i + by + images.length) % images.length);
+
+  return (
+    <dialog
+      ref={ref}
+      className="testimonial-window"
+      aria-label={testimonial.author_name ? `نتيجة ${testimonial.author_name}` : "نتيجة مشترك"}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+      onKeyDown={(e) => {
+        if (!many) return;
+        /* The page reads right to left, so the next picture is on the left. */
+        if (e.key === "ArrowLeft") step(1);
+        if (e.key === "ArrowRight") step(-1);
+      }}
+    >
+      <div className="ui-window testimonial-window-card">
+        <div className="testimonial-window-stage">
+          <img
+            key={images[index]}
+            src={optimizedSrc(images[index], 1200)}
+            srcSet={optimizedSrcSet(images[index], [640, 828, 1200, 1920])}
+            sizes="(max-width: 920px) 94vw, 880px"
+            alt={`${testimonial.author_name || "نتيجة مشترك"}${many ? ` — صورة ${index + 1} من ${images.length}` : ""}`}
+          />
+          <button
+            type="button"
+            className="ui-btn ui-btn--icon testimonial-window-close"
+            onClick={() => ref.current?.close()}
+            aria-label="إغلاق"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+
+        {many && (
+          <div className="testimonial-window-nav">
+            <button type="button" className="ui-btn ui-btn--icon" onClick={() => step(-1)} aria-label="الصورة السابقة">
+              <Icon name="chevron_right" />
+            </button>
+            <span dir="ltr" aria-live="polite">
+              {index + 1} / {images.length}
+            </span>
+            <button type="button" className="ui-btn ui-btn--icon" onClick={() => step(1)} aria-label="الصورة التالية">
+              <Icon name="chevron_left" />
+            </button>
+          </div>
+        )}
+
+        {(testimonial.author_name || testimonial.author_role || testimonial.text) && (
+          <div className="testimonial-window-details">
+            {testimonial.author_name && <h4>{testimonial.author_name}</h4>}
+            {testimonial.author_role && <p className="testimonial-window-role">{testimonial.author_role}</p>}
+            {testimonial.text && <p className="testimonial-text">{testimonial.text}</p>}
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+/** The rows of the results section, top to bottom. */
+const TESTIMONIAL_ROWS = [
+  { kind: "video", title: "الفيديوهات" },
+  { kind: "image", title: "الصور" },
+  { kind: "audio", title: "المقاطع الصوتية" },
+  { kind: "text", title: "آراء المشتركين" },
+] as const;
+
+/** Which row a result belongs in. One whose file was never added has only its
+ *  words to show, so it sits with the written ones. */
+function testimonialKind(t: Testimonial): (typeof TESTIMONIAL_ROWS)[number]["kind"] {
+  if ((t.type === "video" || t.type === "audio") && t.media_url) return t.type;
+  if (t.type === "image" && testimonialImages(t).length > 0) return "image";
+  return "text";
 }
 
 export default function LandingClient({
@@ -579,17 +840,11 @@ export default function LandingClient({
    * `scrollLeft` is the awkward part. This page is RTL, and the two conventions
    * browsers have used for a right-to-left scroller disagree about where the
    * start edge is: one counts down from zero into negatives, the other counts
-   * down from the maximum. `scrollStart` below reads either into the same
+   * down from the maximum. `scrollStart` above reads either into the same
    * "distance travelled from the beginning", so the buttons behave the same
    * whichever the browser does. */
   const planRowRef = useRef<HTMLDivElement | null>(null);
   const [planScroll, setPlanScroll] = useState({ scrollable: false, atStart: true, atEnd: true });
-
-  const scrollStart = (el: HTMLElement) => {
-    const max = el.scrollWidth - el.clientWidth;
-    if (getComputedStyle(el).direction !== "rtl") return el.scrollLeft;
-    return el.scrollLeft <= 0 ? -el.scrollLeft : max - el.scrollLeft;
-  };
 
   useEffect(() => {
     const el = planRowRef.current;
@@ -634,47 +889,6 @@ export default function LandingClient({
     el.scrollBy({ left: physical * step, behavior: "smooth" });
   };
 
-  /* The testimonials row, scrolled the same way as the plans above: its own
-     ref and flags, measured from the element, and one card per press. */
-  const testiRowRef = useRef<HTMLDivElement | null>(null);
-  const [testiScroll, setTestiScroll] = useState({ scrollable: false, atStart: true, atEnd: true });
-
-  useEffect(() => {
-    const el = testiRowRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      const start = scrollStart(el);
-      setTestiScroll({
-        scrollable: max > 2,
-        atStart: start <= 1,
-        atEnd: start >= max - 1,
-      });
-    };
-
-    measure();
-    el.addEventListener("scroll", measure, { passive: true });
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-
-    return () => {
-      el.removeEventListener("scroll", measure);
-      observer.disconnect();
-    };
-  }, [cmsData]);
-
-  const scrollTestimonials = (direction: 1 | -1) => {
-    const el = testiRowRef.current;
-    if (!el) return;
-    const card = el.querySelector<HTMLElement>(".testimonial-card");
-    const step = card ? card.getBoundingClientRect().width + 24 : el.clientWidth;
-    const physical = getComputedStyle(el).direction === "rtl" ? -direction : direction;
-    el.scrollBy({ left: physical * step, behavior: "smooth" });
-  };
-
-
   /* Written by the content manager's testimonials tab. Narrowed here rather than
      trusted: the column is free-form JSON, so a hand-edited or older row can
      hold anything, and the section below maps over this directly. */
@@ -697,6 +911,14 @@ export default function LandingClient({
     .sort((a, b) => b.badge.length - a.badge.length);
   const testimonialPlanOf = (role?: string) =>
     role ? testimonialPlans.find((p) => role.includes(p.badge))?.n : undefined;
+
+  const testimonialRows = TESTIMONIAL_ROWS.map((row) => ({
+    ...row,
+    items: testimonials.filter((t) => testimonialKind(t) === row.kind),
+  })).filter((row) => row.items.length > 0);
+
+  /* The result whose picture is open in the window, if any. */
+  const [openShot, setOpenShot] = useState<{ testimonial: Testimonial; images: string[]; index: number } | null>(null);
 
   /* Every `[data-parallax]` layer in the markup below, driven from one scroll
      pass. Keyed on `cmsData` rather than left to run once: the testimonials
@@ -1524,56 +1746,9 @@ export default function LandingClient({
                 <div className="primary-divider"></div>
               </div>
 
-              <div className="membership-scroller">
-              <button
-                type="button"
-                className="membership-nav membership-nav--prev"
-                onClick={() => scrollTestimonials(-1)}
-                disabled={testiScroll.atStart}
-                hidden={!testiScroll.scrollable}
-                aria-label="عرض النتائج السابقة"
-              >
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="membership-nav membership-nav--next"
-                onClick={() => scrollTestimonials(1)}
-                disabled={testiScroll.atEnd}
-                hidden={!testiScroll.scrollable}
-                aria-label="عرض النتائج التالية"
-              >
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-              <div
-                className={`testimonials-grid membership-grid--scroll${testiScroll.atStart ? "" : " is-faded-start"}${testiScroll.atEnd ? "" : " is-faded-end"}`}
-                ref={testiRowRef}
-              >
-                {testimonials.map((t, i) => {
+              {testimonialRows.map((row) => (
+              <TestimonialRow key={row.kind} title={row.title} count={row.items.length}>
+                {row.items.map((t, i) => {
                   const planN = testimonialPlanOf(t.author_role);
                   const accent = planN ? planAccent(planN) : null;
                   return (
@@ -1588,13 +1763,10 @@ export default function LandingClient({
                     } as React.CSSProperties) : undefined}
                   >
                     <div className="testimonial-content">
-                      {t.type && t.type !== "text" && t.media_url && (
-                        <TestimonialMedia
-                          type={t.type}
-                          url={t.media_url}
-                          alt={t.author_name || "نتيجة مشترك"}
-                        />
-                      )}
+                      <TestimonialMedia
+                        testimonial={t}
+                        onOpen={(images, index) => setOpenShot({ testimonial: t, images, index })}
+                      />
 
                       {t.text && (
                         <div className="testimonial-quote">
@@ -1623,8 +1795,8 @@ export default function LandingClient({
                   </article>
                   );
                 })}
-              </div>
-              </div>
+              </TestimonialRow>
+              ))}
             </div>
           </section>
         )}
@@ -2160,6 +2332,15 @@ export default function LandingClient({
           }
           ctaText={cmsData.promo_cta || "تصفح العروض الآن"}
           ctaLink="#offers"
+        />
+      )}
+
+      {openShot && (
+        <TestimonialWindow
+          testimonial={openShot.testimonial}
+          images={openShot.images}
+          startIndex={openShot.index}
+          onClose={() => setOpenShot(null)}
         />
       )}
 

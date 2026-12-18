@@ -82,19 +82,25 @@ export async function r2Delete(key: string): Promise<{ error: string | null }> {
 export interface R2Object {
   key: string;
   lastModified: string;
+  size: number;
 }
 
 /**
  * Up to 1000 objects under `prefix`, in key order, and whether there are more.
  *
  * One page is enough for a library of testimonial clips; the caller reports
- * `truncated` rather than pretending the list ended.
+ * `truncated` rather than pretending the list ended. `next` is the token that
+ * asks for the page after this one, for the caller that wants them all.
  */
-export async function r2List(prefix: string): Promise<{ objects: R2Object[]; truncated: boolean }> {
+export async function r2List(
+  prefix: string,
+  token?: string
+): Promise<{ objects: R2Object[]; truncated: boolean; next: string | null }> {
   const url = new URL(BUCKET_URL);
   url.searchParams.set("list-type", "2");
   url.searchParams.set("prefix", prefix);
   url.searchParams.set("max-keys", "1000");
+  if (token) url.searchParams.set("continuation-token", token);
 
   const response = await client.fetch(url);
   if (!response.ok) throw new Error(`R2 list ${prefix} answered ${response.status}`);
@@ -105,11 +111,13 @@ export async function r2List(prefix: string): Promise<{ objects: R2Object[]; tru
   const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, entry]) => ({
     key: entry.match(/<Key>([\s\S]*?)<\/Key>/)?.[1] ?? "",
     lastModified: entry.match(/<LastModified>([\s\S]*?)<\/LastModified>/)?.[1] ?? "",
+    size: Number(entry.match(/<Size>(\d+)<\/Size>/)?.[1] ?? 0),
   }));
 
   return {
     objects: objects.filter((object) => object.key),
     truncated: /<IsTruncated>true<\/IsTruncated>/.test(xml),
+    next: xml.match(/<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/)?.[1] ?? null,
   };
 }
 

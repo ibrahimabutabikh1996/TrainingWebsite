@@ -1,7 +1,7 @@
 "use client";
 
 import { hasRealImage, PLACEHOLDER_IMAGE } from "@/lib/placeholderImage";
-import type { JsonRecord, Testimonial } from "@/types";
+import { testimonialImages, type JsonRecord, type Testimonial } from "@/types";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { saveLandingContent, saveLandingDraft, discardLandingDraft, listImagesServer, deleteImageServer } from "./actions";
 import { uploadMediaWithProgress } from '@/lib/mediaUpload';
@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import AppToaster from '@/components/ui/AppToaster';
 import Cropper from 'react-easy-crop';
 import FreeCropStage from "./FreeCropStage";
+import MediaLibrary from "./MediaLibrary";
 import getCroppedImg, { createImage, DEFAULT_MAX_EDGE } from '@/lib/cropUtils';
 import { Icon } from "@/components/Icon";
 import { previewSrc } from "@/lib/imageOptim";
@@ -728,6 +729,9 @@ const CardListsEditor = ({ prefix, allowWas }: { prefix: string; allowWas: boole
   );
 };
 
+/** How many pictures one result may carry. */
+const MAX_TESTIMONIAL_IMAGES = 10;
+
 const TestimonialsEditor = () => {
   const { currentContent, setContent, processAndUploadImage, handleSave, isSaving } = React.useContext(CMSContext);
   const [expandedIndex, setExpandedIndex] = React.useState<number | null>(null);
@@ -738,6 +742,65 @@ const TestimonialsEditor = () => {
     const updated = [...testimonials];
     updated[index] = { ...updated[index], [key]: value };
     setContent("testimonials", updated);
+  };
+
+  const patchTestimonial = (index: number, patch: Partial<Testimonial>) => {
+    const updated = [...testimonials];
+    updated[index] = { ...updated[index], ...patch };
+    setContent("testimonials", updated);
+  };
+
+  /* An image result saved before `images` existed keeps its picture in
+     `media_url`. The first change to its pictures moves it into the list, so
+     the address is not left where a clip is expected. */
+  const imagesPatch = (t: Testimonial, images: string[]): Partial<Testimonial> => ({
+    images,
+    ...(t.type === "image" && !Array.isArray(t.images) ? { media_url: "" } : {}),
+  });
+
+  const moveImage = (index: number, from: number, dir: 1 | -1) => {
+    const images = testimonialImages(testimonials[index]);
+    const to = from + dir;
+    if (to < 0 || to >= images.length) return;
+    [images[from], images[to]] = [images[to], images[from]];
+    patchTestimonial(index, imagesPatch(testimonials[index], images));
+  };
+
+  const removeImage = (index: number, at: number) => {
+    const images = testimonialImages(testimonials[index]).filter((_, i) => i !== at);
+    patchTestimonial(index, imagesPatch(testimonials[index], images));
+  };
+
+  /* One after another, and written once at the end: the upload window covers
+     the page meanwhile, so nothing else is edited in between. A file that is
+     refused says so there and the rest still go in. */
+  const handleImagesUpload = async (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
+    const input = e.target;
+    const current = testimonialImages(testimonials[index]);
+    const chosen = Array.from(input.files ?? []);
+    const picked = chosen.slice(0, MAX_TESTIMONIAL_IMAGES - current.length);
+    if (picked.length < chosen.length) {
+      toast.error(`الحد الأقصى ${MAX_TESTIMONIAL_IMAGES} صور لكل نتيجة`);
+    }
+
+    const added: string[] = [];
+    for (const file of picked) {
+      const url = await processAndUploadImage(file);
+      if (url) added.push(url);
+    }
+    if (added.length > 0) {
+      patchTestimonial(index, imagesPatch(testimonials[index], [...current, ...added]));
+    }
+    input.value = "";
+  };
+
+  const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    const url = await processAndUploadImage(file);
+    if (url) patchTestimonial(index, { poster_url: url });
+    input.value = "";
   };
 
   const addTestimonial = () => {
@@ -829,10 +892,10 @@ const TestimonialsEditor = () => {
                         <label className="cms-label">النوع</label>
                         <CustomSelect
                           value={t.type || "text"}
-                          onChange={(v) => updateTestimonial(idx, "type", v)}
+                          onChange={(v) => patchTestimonial(idx, { ...imagesPatch(t, testimonialImages(t)), type: v })}
                           options={[
                             { value: "text", label: "نص فقط" },
-                            { value: "image", label: "صورة + نص" },
+                            { value: "image", label: "صور + نص" },
                             { value: "audio", label: "مقطع صوتي + نص" },
                             { value: "video", label: "مقطع فيديو + نص" },
                           ]}
@@ -867,9 +930,9 @@ const TestimonialsEditor = () => {
                       />
                     </div>
 
-                    {t.type !== "text" && (
+                    {t.type !== "text" && t.type !== "image" && (
                       <div className="cms-testimonial-media">
-                        <label className="cms-label">الوسائط (صورة، فيديو، أو مقطع صوتي)</label>
+                        <label className="cms-label">{t.type === "video" ? "ملف الفيديو" : "المقطع الصوتي"}</label>
                         <div className="cms-media-url-row">
                           <input type="text" value={t.media_url || ""} onChange={(e) => updateTestimonial(idx, "media_url", e.target.value)} className="cms-input" placeholder="رابط الملف المباشر..." dir="ltr" />
                           <span className="ui-media-btn is-upload">
@@ -877,7 +940,7 @@ const TestimonialsEditor = () => {
                             <span>رفع ملف</span>
                             <input
                               type="file"
-                              accept={t.type === "image" ? "image/*" : t.type === "video" ? "video/*" : "audio/*"}
+                              accept={t.type === "video" ? "video/*" : "audio/*"}
                               onChange={(e) => handleMediaUpload(e, idx)}
                               className="ui-media-file"
                               aria-label="رفع ملف الوسائط"
@@ -886,13 +949,86 @@ const TestimonialsEditor = () => {
                         </div>
                         {t.media_url && (
                           <div className="cms-media-preview">
-                            {t.type === "image" && <img src={previewSrc(t.media_url, 384)} alt={t.author_name ? `صورة نتيجة ${t.author_name}` : "معاينة الصورة المرفقة"} loading="lazy" decoding="async" />}
                             {t.type === "video" && <video src={t.media_url} controls preload="none" />}
                             {t.type === "audio" && <audio src={t.media_url} controls />}
                           </div>
                         )}
                       </div>
                     )}
+
+                    {t.type === "video" && (
+                      <div className="cms-testimonial-media">
+                        <label className="cms-label">صورة الكفر (اختياري) — تظهر قبل تشغيل الفيديو</label>
+                        <div className="cms-media-url-row">
+                          <span className="ui-media-btn is-upload">
+                            <Icon name="upload" />
+                            <span>{hasRealImage(t.poster_url) ? "تغيير الكفر" : "رفع كفر"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handlePosterUpload(e, idx)}
+                              className="ui-media-file"
+                              aria-label="رفع صورة كفر الفيديو"
+                            />
+                          </span>
+                          {hasRealImage(t.poster_url) && (
+                            <button type="button" onClick={() => patchTestimonial(idx, { poster_url: "" })} className="cms-row-btn is-danger">إزالة الكفر</button>
+                          )}
+                        </div>
+                        {hasRealImage(t.poster_url) && (
+                          <div className="cms-media-preview">
+                            <img src={previewSrc(t.poster_url, 384)} alt="كفر الفيديو" loading="lazy" decoding="async" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(t.type === "image" || t.type === "audio") && (() => {
+                      const images = testimonialImages(t);
+                      return (
+                        <div className="cms-testimonial-media">
+                          <label className="cms-label">
+                            {t.type === "audio" ? "صور المقطع الصوتي (اختياري)" : "الصور"} — {images.length} من {MAX_TESTIMONIAL_IMAGES}
+                          </label>
+                          {images.length > 0 && (
+                            <div className="cms-testimonial-images">
+                              {images.map((src, i) => (
+                                <div key={`${src}-${i}`} className="cms-testimonial-image">
+                                  <img src={previewSrc(src, 256)} alt={`الصورة ${i + 1}`} loading="lazy" decoding="async" />
+                                  <div className="cms-testimonial-image-tools">
+                                    <button type="button" onClick={() => moveImage(idx, i, -1)} disabled={i === 0} className="cms-row-btn" title="تقديم الصورة" aria-label={`تقديم الصورة ${i + 1}`}>
+                                      <Icon name="chevron_right" />
+                                    </button>
+                                    <button type="button" onClick={() => moveImage(idx, i, 1)} disabled={i === images.length - 1} className="cms-row-btn" title="تأخير الصورة" aria-label={`تأخير الصورة ${i + 1}`}>
+                                      <Icon name="chevron_left" />
+                                    </button>
+                                    <button type="button" onClick={() => removeImage(idx, i)} className="cms-row-btn is-danger" title="إزالة الصورة" aria-label={`إزالة الصورة ${i + 1}`}>
+                                      <Icon name="delete" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {images.length < MAX_TESTIMONIAL_IMAGES && (
+                            <div className="cms-media-url-row">
+                              <span className="ui-media-btn is-upload">
+                                <Icon name="upload" />
+                                <span>رفع صور</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  multiple
+                                  onChange={(e) => handleImagesUpload(e, idx)}
+                                  className="ui-media-file"
+                                  aria-label="رفع صور النتيجة"
+                                />
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="cms-form-group" style={{ marginBottom: 0 }}>
                       <label className="cms-label">نص النتيجة</label>
@@ -965,10 +1101,31 @@ const SECTION_OF_TAB: Record<string, string> = Object.fromEntries(
   Object.entries(TAB_OF_SECTION).map(([section, tab]) => [tab, section]),
 );
 
+/* The edited copy without a file the library has just deleted, or saving it
+   would put the dead address back. The same rules as `scrub` in mediaActions,
+   which did this to the stored copies. */
+const withoutMedia = (value: unknown, url: string): unknown => {
+  if (Array.isArray(value)) return value.filter((item) => item !== url).map((item) => withoutMedia(item, url));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      item === url ? (key === "media_url" || key === "poster_url" ? "" : PLACEHOLDER_IMAGE) : withoutMedia(item, url),
+    ]),
+  );
+};
+
 /* The widths the frame lays the page out at, then scales down to fit. A
    desktop at its real width rather than the leftover width beside the panel,
    which would show a tablet layout and call it the site. */
 const FRAME_WIDTHS = { desktop: 1366, mobile: 390 } as const;
+
+/** What the settings are drawn in: the page itself for "كل الإعدادات", a window
+ *  over the framed site for the section or card a pen opened. */
+function SettingsFrame({ page, children, ...modal }: { page: boolean } & React.ComponentProps<typeof AdminModal>) {
+  if (page) return <div className="cms-settings-page">{children}</div>;
+  return <AdminModal {...modal}>{children}</AdminModal>;
+}
 
 export default function AdminCMSClient({
   initialAr,
@@ -1003,11 +1160,15 @@ export default function AdminCMSClient({
   const isUnpublished = JSON.stringify(contentAr) !== publishedSnapshot;
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [activeTab, setActiveTab] = useState("hero");
-  /* The settings window over the page. A pen opens it on one section, or on one
-     card (`card` is the prefix of that card's fields); "كل الإعدادات" opens it
-     with the tabs, for what has no place of its own on the page. */
+  /* The settings. A pen opens them in a window over the page, on one section or
+     on one card (`card` is the prefix of that card's fields); "كل الإعدادات"
+     puts them in the page's place with the tabs, for what has no place of its
+     own on the page. */
   const [panel, setPanel] = useState<{ all: boolean; card: string | null } | null>(null);
   const focusCard = panel?.card ?? null;
+  /* The screen opens on a choice between the page and all the settings; false
+     until one of the two is picked. */
+  const [entered, setEntered] = useState(false);
 
   const closePanel = () => {
     setPanel(null);
@@ -1054,9 +1215,7 @@ export default function AdminCMSClient({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [mediaLibrary, setMediaLibrary] = useState<{name: string, url: string}[]>([]);
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
-  /* The bucket holds more than one page. Shown, rather than letting the grid
-     just stop — an image that exists and is not listed reads as a lost image. */
-  const [mediaHasMore, setMediaHasMore] = useState(false);
+  const [lastUploadUrl, setLastUploadUrl] = useState("");
   const previewWindowRef = React.useRef<Window | null>(null);
 
   /* The page itself, framed — see @/hooks/useInlineEditor for
@@ -1081,7 +1240,7 @@ export default function AdminCMSClient({
     });
     observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [entered, panel?.all]);
   /* A `tabsRef` and a `scrollTabs` helper sat here to scroll the tab strip by
      250px at a time. Nothing held the ref and nothing called the helper — the
      arrow buttons they belonged to are not in this file — so both are removed.
@@ -1149,9 +1308,8 @@ export default function AdminCMSClient({
 
   const loadMedia = async () => {
     setIsLoadingMedia(true);
-    const { images, hasMore } = await listImagesServer();
+    const { images } = await listImagesServer();
     setMediaLibrary(images);
-    setMediaHasMore(hasMore);
     setIsLoadingMedia(false);
   };
 
@@ -1372,6 +1530,7 @@ export default function AdminCMSClient({
         setContentAr((prev: JsonRecord) => ({ ...prev, [fieldKey]: url }));
       }
       setMediaLibrary((prev) => [{ name: imageFile.name, url }, ...prev]);
+      setLastUploadUrl(url);
       toast.success("تم رفع الملف بنجاح!");
       return url;
     } finally {
@@ -1562,36 +1721,14 @@ export default function AdminCMSClient({
     setShowConfirmModal(true);
   };
 
-  const handleDeleteFromLibrary = async (url: string) => {
-    setConfirmMessage("هل أنت متأكد من حذف هذه الصورة نهائياً؟ ستختفي من أي مكان تستخدم فيه.");
-    setConfirmAction(() => async () => {
-      setIsUploading(true);
-      const toastId = toast.loading("جاري الحذف من المكتبة...");
-      const success = await deleteImageServer(url);
-      setIsUploading(false);
-
-      if (success) {
-        setMediaLibrary(mediaLibrary.filter(img => img.url !== url));
-
-        // Clean up references in React state
-        setContentAr((prev: JsonRecord) => {
-          const updated = { ...prev };
-          let changed = false;
-          for (const key in updated) {
-            if (updated[key] === url) {
-              updated[key] = PLACEHOLDER_IMAGE;
-              changed = true;
-            }
-          }
-          return changed ? updated : prev;
-        });
-
-        toast.success("تم حذف الصورة من مساحة التخزين بنجاح!", { id: toastId });
-      } else {
-        toast.error("فشل الحذف. يرجى التأكد من صلاحيات DELETE في Supabase.", { id: toastId });
-      }
-    });
-    setShowConfirmModal(true);
+  /* The library deleted a file. The server took it out of what is stored; this
+     takes it out of what is on screen, and out of the two snapshots, so the
+     deletion itself does not read as an unsaved change. */
+  const handleLibraryDeleted = (url: string) => {
+    setMediaLibrary((prev) => prev.filter((img) => img.url !== url));
+    setContentAr((prev: JsonRecord) => withoutMedia(prev, url) as JsonRecord);
+    setSavedSnapshot((prev) => JSON.stringify(withoutMedia(JSON.parse(prev), url)));
+    setPublishedSnapshot((prev) => JSON.stringify(withoutMedia(JSON.parse(prev), url)));
   };
 
   const openMediaSelector = (fieldKey: string) => {
@@ -1648,7 +1785,7 @@ export default function AdminCMSClient({
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast.success("تم نسخ رابط الصورة بنجاح!");
+      toast.success("تم نسخ الرابط بنجاح!");
     } catch {
       toast.error("تعذّر النسخ — انسخ الرابط يدوياً");
     }
@@ -1711,13 +1848,163 @@ export default function AdminCMSClient({
         </Overlay>
       )}
 
-      <AdminModal
+        {!entered && (
+        <div className="cms-entry">
+          <h2 className="cms-header-title">محتوى الموقع</h2>
+          <div className="cms-entry-options">
+            <button type="button" className="ui-card cms-entry-option" onClick={() => setEntered(true)}>
+              <span className="ui-icon-tile ui-icon-tile--lg"><Icon name="app_window" /></span>
+              <span className="cms-entry-title">{canEdit ? "تعديل الموقع مباشرة" : "عرض الموقع"}</span>
+              <span className="cms-entry-text">
+                {canEdit
+                  ? "يظهر الموقع أمامك، اضغط على أي نص أو صورة وعدّلها في مكانها."
+                  : "يظهر الموقع أمامك بالمحتوى الحالي."}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="ui-card cms-entry-option"
+              onClick={() => {
+                setEntered(true);
+                setPanel({ all: true, card: null });
+              }}
+            >
+              <span className="ui-icon-tile ui-icon-tile--lg"><Icon name="settings" /></span>
+              <span className="cms-entry-title">كل الإعدادات</span>
+              <span className="cms-entry-text">
+                كل الأقسام في مكان واحد، ومعها صفحة الدخول والنافذة الترويجية وإظهار الأقسام ومكتبة الوسائط.
+              </span>
+            </button>
+          </div>
+        </div>
+        )}
+
+        {/* The page itself, as it will be published, with the coach writing on
+            it. Laid out at a real device width and scaled to fit the space,
+            so a desktop is shown as a desktop. */}
+        {entered && (
+        <div className="cms-stage">
+          <div className="cms-stage-bar">
+            <div className="cms-stage-head">
+              <h2 className="cms-header-title">{panel?.all ? "كل الإعدادات" : "محتوى الموقع"}</h2>
+              <span className="cms-stage-hint">
+                {panel?.all
+                  ? "كل أقسام الموقع وإعداداته في مكان واحد."
+                  : canEdit
+                  ? "اضغط على أي نص واكتب مباشرة، أو على القلم لفتح الإعدادات."
+                  : "هكذا يظهر الموقع بالمحتوى الحالي."}
+              </span>
+            </div>
+            <div className="cms-stage-tools">
+            {/* Three states, because there are three places an edit can be:
+                only on this screen, saved as a draft, or in front of visitors. */}
+            <div className="cms-footer-status">
+              {isDirty ? (
+                <span className="cms-dirty">تغييرات غير محفوظة</span>
+              ) : isUnpublished ? (
+                <span className="cms-draft">مسودة محفوظة — لم تُنشر بعد</span>
+              ) : (
+                <span className="cms-saved">
+                  كل التغييرات منشورة
+                </span>
+              )}
+              {canEdit && isUnpublished && (
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  disabled={isSaving || isSavingDraft || isUploading}
+                  className="cms-btn-primary tone-danger"
+                >
+                  تجاهل التعديلات
+                </button>
+              )}
+            </div>
+            {panel?.all ? (
+            <button type="button" onClick={closePanel} className="cms-btn-secondary">
+              {canEdit ? "تعديل الموقع مباشرة" : "عرض الموقع"}
+            </button>
+            ) : (
+            <>
+            <button type="button" onClick={() => setPanel({ all: true, card: null })} className="cms-btn-secondary">
+              كل الإعدادات
+            </button>
+              <div className="ui-segment" role="tablist" aria-label="حجم المعاينة">
+                <button
+                  type="button"
+                  role="tab"
+                  className="ui-tab"
+                  aria-selected={frameDevice === "desktop"}
+                  onClick={() => setFrameDevice("desktop")}
+                >
+                  كمبيوتر
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="ui-tab"
+                  aria-selected={frameDevice === "mobile"}
+                  onClick={() => setFrameDevice("mobile")}
+                >
+                  جوال
+                </button>
+              </div>
+            </>
+            )}
+              <button
+                type="button"
+                onClick={handleOpenPreview}
+                disabled={isSaving || isUploading}
+                className="cms-btn-secondary"
+              >
+                فتح في نافذة مستقلة
+              </button>
+            {canEdit && (
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              /* Nothing new to keep when the screen matches what is stored. */
+              disabled={isSaving || isSavingDraft || isUploading || !isDirty}
+              className="cms-btn-secondary"
+            >
+              {isSavingDraft ? (
+                <>
+                  <div className="cms-spinner ui-spinner--inline" style={{ width: 16, height: 16 }}></div>
+                  <span>جاري الحفظ...</span>
+                </>
+              ) : (
+                <span>حفظ كمسودة</span>
+              )}
+            </button>
+            )}
+
+            {canEdit && (
+            <button
+              type="button"
+              onClick={handlePublish}
+              /* Nothing to publish when the screen matches what visitors see. */
+              disabled={isSaving || isSavingDraft || isUploading || !isUnpublished}
+              className="cms-btn-primary"
+            >
+              {isSaving ? (
+                <>
+                  <div className="cms-spinner ui-spinner--inline" style={{ width: 16, height: 16 }}></div>
+                  <span>جاري النشر...</span>
+                </>
+              ) : (
+                <>
+                  <span>نشر للزبائن</span>
+                </>
+              )}
+            </button>
+            )}
+            </div>
+          </div>
+      <SettingsFrame
+        page={panel?.all === true}
         isOpen={panel !== null}
         onClose={closePanel}
         title={
-          panel?.all
-            ? "كل الإعدادات"
-            : (focusCard && currentContent[`${focusCard}_badge`]) || TABS.find((tab) => tab.id === activeTab)?.label || ""
+          (focusCard && currentContent[`${focusCard}_badge`]) || TABS.find((tab) => tab.id === activeTab)?.label || ""
         }
         icon="edit"
         maxWidth={focusCard ? 640 : 1100}
@@ -2266,193 +2553,38 @@ export default function AdminCMSClient({
               </div>
             )}
 
+            </fieldset>
+
+            {/* Outside the fieldset: a viewer may still filter and open files.
+                It hides uploading and deleting from them itself. */}
             {activeTab === "media" && (
-              <div className="cms-section-card">
-                {/* The text block had no shrink constraint, so it consumed the
-                    row and pushed the upload button outside the card. */}
-                <div className="cms-media-head">
-                  <div className="cms-media-head-text">
-                    <h3 className="cms-card-title">
-                      مكتبة الوسائط
-                    </h3>
-                    <p className="cms-media-info">
-                      تظهر هنا جميع الصور التي قمت برفعها مسبقاً إلى مساحة التخزين الخاصة بك. يمكنك تصفح الصور، نسخ روابطها المباشرة لاستخدامها، أو حذف غير المستخدم منها لتحرير المساحة.
-                    </p>
-                  </div>
+              <MediaLibrary
+                canEdit={canEdit}
+                refreshKey={lastUploadUrl}
+                onCopyUrl={handleCopyUrl}
+                onDeleted={handleLibraryDeleted}
+                uploadButton={
                   <div className="cms-upload-wrap">
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,video/*,audio/*"
                       onChange={(e) => handleImageUpload(e)}
                       disabled={isUploading}
                       className="ui-media-file"
-                      title="رفع صورة جديدة"
-                      aria-label="رفع صورة جديدة إلى المكتبة"
+                      title="رفع ملف جديد"
+                      aria-label="رفع ملف جديد إلى المكتبة"
                     />
-                    {/* Was `crm-badge primary` — a class with no definition
-                        anywhere, so this rendered as a default grey button that
-                        spilled outside the card. */}
-                    <button className="cms-btn-primary" style={{ whiteSpace: "nowrap", pointerEvents: "none" }}>
-                      <span>{isUploading ? "جاري الرفع..." : "رفع صورة"}</span>
+                    <button type="button" className="cms-btn-primary" style={{ whiteSpace: "nowrap", pointerEvents: "none" }}>
+                      <span>{isUploading ? "جاري الرفع..." : "رفع ملف"}</span>
                     </button>
                   </div>
-                </div>
-
-                {isLoadingMedia ? (
-                  <div className="cms-loading-media">
-                    <div className="cms-spinner"></div>
-                    <p>جاري تحميل مكتبة الصور...</p>
-                  </div>
-                ) : mediaLibrary.length === 0 ? (
-                  <p className="cms-empty">لا توجد صور مرفوعة حالياً في المكتبة.</p>
-                ) : (
-                  <div className="cms-media-grid">
-                    {mediaLibrary.map((img, idx) => (
-                      <div key={idx} className="cms-media-card">
-                        <img src={previewSrc(img.url, 264)} alt={img.name} className="cms-media-img" loading="lazy" decoding="async" onClick={() => setPreviewImageUrl(img.url)} style={{ cursor: "zoom-in" }} />
-                        <div className="cms-media-overlay">
-                          <span className="cms-media-name" title={img.name}>{img.name}</span>
-                          <div className="cms-media-actions">
-                            <button onClick={() => setPreviewImageUrl(img.url)} className="cms-media-btn copy" title="عرض الصورة">
-                              <Icon name="visibility" style={{ fontSize: 20 }} />
-                            </button>
-                            <button onClick={() => handleCopyUrl(img.url)} className="cms-media-btn copy" title="نسخ الرابط">
-                              <Icon name="content_copy" style={{ fontSize: 20 }} />
-                            </button>
-                            <button onClick={() => handleDeleteFromLibrary(img.url)} disabled={isUploading} className="cms-media-btn delete" title="حذف الصورة">
-                              <Icon name="delete" style={{ fontSize: 20 }} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* The listing is capped. Saying so is the difference between a
-                    library that ends and a library that looks like it lost the
-                    older half. */}
-                {!isLoadingMedia && mediaHasMore && (
-                  <p className="cms-list-end">
-                    تُعرض أحدث {mediaLibrary.length} صورة فقط. المكتبة تحتوي على المزيد — احذف ما لم يعد مستخدماً لتظهر الصور الأقدم.
-                  </p>
-                )}
-              </div>
+                }
+              />
             )}
-
-            </fieldset>
           </div>
-      </AdminModal>
+      </SettingsFrame>
 
-        {/* The page itself, as it will be published, with the coach writing on
-            it. Laid out at a real device width and scaled to fit the space,
-            so a desktop is shown as a desktop. */}
-        <div className="cms-stage">
-          <div className="cms-stage-bar">
-            <div className="cms-stage-head">
-              <h2 className="cms-header-title">محتوى الموقع</h2>
-              <span className="cms-stage-hint">
-                {canEdit
-                  ? "اضغط على أي نص واكتب مباشرة، أو على القلم لفتح الإعدادات."
-                  : "هكذا يظهر الموقع بالمحتوى الحالي."}
-              </span>
-            </div>
-            <div className="cms-stage-tools">
-            {/* Three states, because there are three places an edit can be:
-                only on this screen, saved as a draft, or in front of visitors. */}
-            <div className="cms-footer-status">
-              {isDirty ? (
-                <span className="cms-dirty">تغييرات غير محفوظة</span>
-              ) : isUnpublished ? (
-                <span className="cms-draft">مسودة محفوظة — لم تُنشر بعد</span>
-              ) : (
-                <span className="cms-saved">
-                  كل التغييرات منشورة
-                </span>
-              )}
-              {canEdit && isUnpublished && (
-                <button
-                  type="button"
-                  onClick={handleDiscardDraft}
-                  disabled={isSaving || isSavingDraft || isUploading}
-                  className="cms-btn-primary tone-danger"
-                >
-                  تجاهل التعديلات
-                </button>
-              )}
-            </div>
-            <button type="button" onClick={() => setPanel({ all: true, card: null })} className="cms-btn-secondary">
-              كل الإعدادات
-            </button>
-              <div className="ui-segment" role="tablist" aria-label="حجم المعاينة">
-                <button
-                  type="button"
-                  role="tab"
-                  className="ui-tab"
-                  aria-selected={frameDevice === "desktop"}
-                  onClick={() => setFrameDevice("desktop")}
-                >
-                  كمبيوتر
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  className="ui-tab"
-                  aria-selected={frameDevice === "mobile"}
-                  onClick={() => setFrameDevice("mobile")}
-                >
-                  جوال
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenPreview}
-                disabled={isSaving || isUploading}
-                className="cms-btn-secondary"
-              >
-                فتح في نافذة مستقلة
-              </button>
-            {canEdit && (
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              /* Nothing new to keep when the screen matches what is stored. */
-              disabled={isSaving || isSavingDraft || isUploading || !isDirty}
-              className="cms-btn-secondary"
-            >
-              {isSavingDraft ? (
-                <>
-                  <div className="cms-spinner ui-spinner--inline" style={{ width: 16, height: 16 }}></div>
-                  <span>جاري الحفظ...</span>
-                </>
-              ) : (
-                <span>حفظ كمسودة</span>
-              )}
-            </button>
-            )}
-
-            {canEdit && (
-            <button
-              type="button"
-              onClick={handlePublish}
-              /* Nothing to publish when the screen matches what visitors see. */
-              disabled={isSaving || isSavingDraft || isUploading || !isUnpublished}
-              className="cms-btn-primary"
-            >
-              {isSaving ? (
-                <>
-                  <div className="cms-spinner ui-spinner--inline" style={{ width: 16, height: 16 }}></div>
-                  <span>جاري النشر...</span>
-                </>
-              ) : (
-                <>
-                  <span>نشر للزبائن</span>
-                </>
-              )}
-            </button>
-            )}
-            </div>
-          </div>
+          {!panel?.all && (
           <div className="cms-stage-box" ref={frameBoxRef}>
             {(() => {
               const width = FRAME_WIDTHS[frameDevice];
@@ -2475,7 +2607,9 @@ export default function AdminCMSClient({
               );
             })()}
           </div>
+          )}
         </div>
+        )}
 
       {showConfirmModal && (
         <Overlay>

@@ -83,6 +83,17 @@ const SECURITY_HEADERS = [
  * than to something unchecked. */
 const supabaseImageHost = supabaseUrl?.hostname ?? null;
 
+/* The same for Cloudflare R2, where everything uploaded from the panel is stored
+ * now — see `@/lib/r2`. Pictures uploaded before that are still in Supabase, so
+ * both hosts stay allowed. */
+const r2ImageHost = (() => {
+  try {
+    return new URL(process.env.R2_PUBLIC_URL ?? "").hostname;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
@@ -92,6 +103,15 @@ const nextConfig: NextConfig = {
               protocol: "https" as const,
               hostname: supabaseImageHost,
               pathname: "/storage/v1/object/public/**",
+            },
+          ]
+        : []),
+      ...(r2ImageHost
+        ? [
+            {
+              protocol: "https" as const,
+              hostname: r2ImageHost,
+              pathname: "/media/**",
             },
           ]
         : []),

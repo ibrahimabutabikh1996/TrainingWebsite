@@ -576,6 +576,258 @@
   filter: brightness(0.92);
 }
 
+/* --- The library tab ---
+   The actions sit under the picture rather than over it on hover, so a finger
+   can reach them. */
+.cms-library-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.cms-library-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cms-library-chips .ui-chip {
+  cursor: pointer;
+}
+
+.cms-library-total {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.cms-library-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cms-library-problem {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--error-bg);
+  color: var(--error-text);
+  font-size: var(--text-sm);
+}
+
+.cms-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
+  gap: var(--space-3);
+}
+
+.cms-library-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+}
+
+.cms-library-thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: var(--glass-2);
+  color: var(--primary-on-tint);
+  font-size: 32px;
+  cursor: zoom-in;
+}
+
+.cms-library-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cms-library-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+.cms-library-title {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.cms-library-usage {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cms-library-usage.is-unused {
+  color: var(--warning-text);
+}
+
+.cms-library-meta {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  text-align: end;
+}
+
+.cms-library-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.cms-library-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+/* Picking files to delete together: the picture's button is stretched over its
+   card, so the whole card is the target. */
+.cms-library-card.is-picking {
+  position: relative;
+}
+
+.cms-library-card.is-picking .cms-library-thumb {
+  cursor: pointer;
+}
+
+.cms-library-card.is-picking .cms-library-thumb:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cms-library-card.is-picking .cms-library-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.cms-library-card.is-picked {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.cms-library-check {
+  position: absolute;
+  top: var(--space-2);
+  inset-inline-start: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--primary-light);
+  border-radius: var(--radius-xs);
+  background: var(--glass-solid);
+  color: var(--text-inverse);
+  font-size: 16px;
+}
+
+.is-picked .cms-library-check {
+  background: var(--primary);
+}
+
+/* Follows the list down the window while files are being picked. */
+.cms-library-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-lg);
+  /* Opaque: the cards pass right under it. */
+  background: var(--surface-secondary);
+}
+
+.cms-library-bar-count {
+  flex: 1 1 140px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* On a phone: the count on its own line, the three buttons on one. */
+@media (max-width: 640px) {
+  .cms-library-bar {
+    padding: var(--space-3);
+  }
+
+  .cms-library-bar-count {
+    flex-basis: 100%;
+  }
+
+  .cms-library-bar button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+}
+
+.cms-library-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 90vw;
+  cursor: default;
+}
+
+.cms-viewer .cms-library-view img,
+.cms-library-view video {
+  max-width: 90vw;
+  max-height: 72vh;
+  border-radius: var(--radius-sm);
+}
+
+.cms-library-view p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.cms-library-places {
+  max-height: 30vh;
+  margin-bottom: var(--space-6);
+  overflow-y: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.cms-library-places ul {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+  color: var(--warning-text);
+}
+
 /* Loading library */
 .cms-loading-media {
   padding: 40px;
@@ -1396,6 +1648,35 @@
   height: 40px;
 }
 
+/* A result's pictures, in the order the visitor sees them. */
+.cms-testimonial-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: var(--space-2);
+}
+
+.cms-testimonial-image {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--admin-radius-sm);
+}
+
+.cms-testimonial-image img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.cms-testimonial-image-tools {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+}
+
 /* The save button at the foot of an opened testimonial. */
 .cms-testimonial-save {
   display: flex;
@@ -1757,4 +2038,118 @@
   height: 8px;
   border-radius: var(--radius-circle);
   background: var(--primary);
+}
+
+/* ─── The way in ─────────────────────────────────────────────────────────
+   Two doors of equal weight, before either the page or the settings opens. */
+.cms-entry {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+/* Centred by auto margins rather than `justify-content`, which would put the
+   top out of reach on a screen shorter than the two cards. */
+.cms-entry > :first-child {
+  margin-top: auto;
+}
+
+.cms-entry > :last-child {
+  margin-bottom: auto;
+}
+
+.cms-entry-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 800px;
+}
+
+.cms-entry-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6);
+  color: var(--text);
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cms-entry-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+.cms-entry-text {
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .cms-entry-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cms-entry-option {
+    padding: var(--space-6) var(--space-4);
+  }
+}
+
+/* ─── All the settings ───────────────────────────────────────────────────
+   In the framed page's place, under the same bar. The tabs stay put and the
+   fields scroll beneath them; the gutters are the shell's own. */
+.cms-settings-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cms-settings-page .cms-tabs {
+  padding: 0;
+}
+
+.cms-settings-page .cms-content-pane {
+  padding-inline: 0;
+}
+
+/* On a phone the bar wraps to about 200px, and held in place it left the fields
+   less than half the screen. The whole page scrolls instead: the bar goes with
+   it, and the tabs stay at the top. */
+@media (max-width: 768px), (max-height: 500px) {
+  .cms-stage:has(> .cms-settings-page) {
+    overflow-y: auto;
+  }
+
+  .cms-settings-page {
+    flex: none;
+  }
+
+  .cms-settings-page .cms-content-pane {
+    overflow-y: visible;
+  }
+}
+
+/* Only where the tabs are one sliding strip. On a wider phone held sideways
+   they wrap to three rows, which would cover half of what is left. */
+@media (max-width: 768px) {
+  .cms-settings-page .cms-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-radius: var(--radius-lg);
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: var(--glass-solid-blur);
+    backdrop-filter: var(--glass-solid-blur);
+  }
 }

@@ -1,5 +1,6 @@
 import type { Day } from "@/types/admin";
 import type { DietPlan } from "@/types/diet";
+import { hasRealImage } from "@/lib/placeholderImage";
 
 /**
  * A stored JSON blob whose keys the code reads by name: the intake questionnaire,
@@ -32,7 +33,19 @@ export interface Testimonial {
   text?: string;
   author_name?: string;
   author_role?: string;
+  /** The clip of a video or audio result. An image result saved before `images`
+   *  existed holds its one picture here — read it through `testimonialImages`. */
   media_url?: string;
+  /** Pictures: the result itself for "image", beside the clip for "audio". */
+  images?: string[];
+  /** The cover a "video" shows until it is played. */
+  poster_url?: string;
+}
+
+/** A result's pictures, whichever of the two fields they were saved in. */
+export function testimonialImages(t: Testimonial): string[] {
+  const list: unknown[] = Array.isArray(t.images) ? t.images : t.type === "image" ? [t.media_url] : [];
+  return list.filter(hasRealImage);
 }
 
 export interface Meal {

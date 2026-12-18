@@ -44,44 +44,16 @@ export async function storeCmsMedia(file: File): Promise<StoredMedia> {
       return { ok: false, error: checked.error };
     }
 
-    /* Video and audio go to R2, decided here from the bytes rather than from
-       which route the file came by — see `@/lib/r2` for why. */
-    if (/^(video|audio)\//.test(checked.file.mime)) {
-      const key = `${R2_MEDIA_PREFIX}${storageFilename("cms", checked.file)}`;
-      const { error } = await r2Put(key, checked.bytes, checked.file.mime, "public, max-age=31536000, immutable");
-      if (error) {
-        console.error("Error uploading media to R2:", error);
-        return { ok: false, error: "تعذّر حفظ الملف في المخزن" };
-      }
-      return { ok: true, url: r2PublicUrl(key) };
-    }
-
-    /* Name and extension built here, from what the bytes turned out to be.
-       Nothing of the submitted filename survives. */
-    const filePath = `images/${storageFilename("cms", checked.file)}`;
-
-    const { error } = await supabaseAdmin.storage
-      .from(PUBLIC_MEDIA_BUCKET)
-      .upload(filePath, checked.bytes, {
-        /* An hour was the old value and it is short for content addressed by a
-           unique name: the name changes when the file does, so the object at
-           this address never will. A year lets the browser and any CDN in front
-           of it stop asking. */
-        cacheControl: "31536000",
-        upsert: false,
-        contentType: checked.file.mime,
-      });
-
+    /* Pictures, video and audio all go to R2 — see `@/lib/r2`. Name and
+       extension are built here, from what the bytes turned out to be. Nothing
+       of the submitted filename survives. */
+    const key = `${R2_MEDIA_PREFIX}${storageFilename("cms", checked.file)}`;
+    const { error } = await r2Put(key, checked.bytes, checked.file.mime, "public, max-age=31536000, immutable");
     if (error) {
-      console.error("Error uploading image securely:", error);
+      console.error("Error uploading media to R2:", error);
       return { ok: false, error: "تعذّر حفظ الملف في المخزن" };
     }
-
-    const { data: publicUrlData } = supabaseAdmin.storage
-      .from(PUBLIC_MEDIA_BUCKET)
-      .getPublicUrl(filePath);
-
-    return { ok: true, url: publicUrlData.publicUrl };
+    return { ok: true, url: r2PublicUrl(key) };
   } catch (error) {
     console.error("Exception during secure image upload:", error);
     return { ok: false, error: "حدث خطأ أثناء رفع الملف" };
@@ -103,10 +75,9 @@ const PENDING_PATH = /^pending\/cms_\d+_[0-9a-f]{8}$/;
    than this is one whose confirm never came — a tab closed in between. */
 const PENDING_GRACE_MS = 60 * 60 * 1000;
 
-/* Which store the waiting copy goes to: Supabase for a picture, R2 for video
-   and audio, so a testimonial clip never passes through Supabase at all — not
-   even for the read-back below. The browser says which from the file's type;
-   `storeCmsMedia` still decides where the kept copy lives from its bytes. R2's
+/* Which store the waiting copy goes to: R2 for `av`, Supabase for `image`. The
+   panel asks for R2 whatever the file is, so nothing it uploads passes through
+   Supabase; the `image` slot is kept but no screen asks for it any more. R2's
    `pending/` is emptied by a lifecycle rule on the bucket, not by
    `removeStalePending`. */
 export type CmsMediaTarget = "image" | "av";

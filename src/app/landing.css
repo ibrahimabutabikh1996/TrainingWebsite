@@ -1651,6 +1651,17 @@ body::before {
   flex-direction: column;
   align-items: center;
 }
+/* Each kind of result has a row of its own, under its own name. */
+.testimonials-row + .testimonials-row {
+  margin-top: var(--space-16);
+}
+.testimonials-row-title {
+  margin: 0 0 var(--space-6);
+  text-align: center;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
 /* A grid, which is what the rest of the stylesheet has always assumed.
  *
  * This was a horizontal scroller: `display: flex` with scroll-snap and the
@@ -1714,8 +1725,74 @@ body::before {
   border-bottom: 1px solid var(--border);
   background: var(--bg3);
   display: flex;
+  /* A column, for the pictures an audio clip may carry above its player. */
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+/* A picture that opens in the window, and a clip's cover: both are the media
+   itself, pressed, so neither wears a button's fill. */
+.testimonial-shot,
+.testimonial-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.testimonial-shot {
+  cursor: zoom-in;
+}
+.testimonial-shot:focus-visible,
+.testimonial-cover:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.testimonial-shot-badge {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+/* The cover keeps its own shape, as the clip behind it does. */
+.testimonial-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.testimonial-cover-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text);
+  box-shadow: var(--elev-2);
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.testimonial-cover:hover .testimonial-cover-play {
+  background: var(--primary);
+  color: var(--text-inverse);
+}
+.testimonial-video[hidden] {
+  display: none;
 }
 .testimonial-media-img {
   width: 100%;
@@ -1773,6 +1850,88 @@ body::before {
   line-height: 1.8;
   /* Same reason as .hero-quote: these are Arabic testimonials, and a slanted
      Arabic face is a Latin convention borrowed onto a script that has none. */
+}
+/* ─── The window a result's picture opens in ─── */
+.testimonial-window {
+  width: min(920px, 100%);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.testimonial-window::backdrop {
+  background: rgba(2, 6, 23, 0.8);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* Never taller than the screen: the picture takes what is left over, and a
+   long text scrolls under it. */
+.testimonial-window-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * var(--space-4) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.testimonial-window-stage {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+}
+.testimonial-window-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+.testimonial-window-close {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  width: var(--tap-min);
+  min-height: var(--tap-min);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.testimonial-window-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.testimonial-window-nav .ui-btn {
+  width: var(--tap-min);
+  min-height: var(--tap-min);
+}
+.testimonial-window-details {
+  /* Gives way long before the picture does. */
+  flex: 1 1000 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+.testimonial-window-details h4 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.testimonial-window-role {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.testimonial-window-details .testimonial-text {
+  margin: var(--space-3) 0 0;
+  white-space: pre-line;
 }
 .testimonial-author {
   display: flex;
