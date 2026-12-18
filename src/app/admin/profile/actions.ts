@@ -6,6 +6,7 @@ import { comparePassword, isBcryptHash } from "@/lib/auth";
 import { requireAdminAction, sessionMaySeeTrainee } from "@/lib/authGuard";
 import type { StaffPermission } from "@/lib/staffPermissions";
 import { storagePathOf, supabaseAdmin, UPLOADS_BUCKET } from "@/lib/supabaseAdmin";
+import { isPrivatePath, isStoragePath } from "@/lib/attachments";
 import type { JsonRecord } from "@/types";
 import { NON_ANSWER_KEYS } from "@/lib/subscriptionMonths";
 import {
@@ -80,7 +81,8 @@ function allAttachmentUrls(blob: JsonRecord): string[] {
  * ignoring it is safer than guessing at a path.
  */
 async function removeFromStorage(url: string): Promise<void> {
-  const path = storagePathOf(url);
+  /* Answers hold the path itself; only rows from before that held an address. */
+  const path = isStoragePath(url) && isPrivatePath(url) ? url : storagePathOf(url);
   if (!path) return;
   const { error } = await supabaseAdmin.storage.from(UPLOADS_BUCKET).remove([path]);
   if (error) {
