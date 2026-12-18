@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
-import { ownWorkScope, requireAdminPage, sessionMaySeeTrainee, traineeScope } from "@/lib/authGuard";
-import DietPlanBuilder from "./DietPlanBuilder";
+import { ownWorkScope, profileRowScope, requireAdminPage, sessionMaySeeTrainee, traineeScope } from "@/lib/authGuard";
+import DietPlanBuilder, { type DietTemplate } from "./DietPlanBuilder";
 import { asMeals, type DietPlan } from "@/types/diet";
 import type { NutritionSource, TraineeOption } from "@/types/admin";
 
@@ -52,10 +52,12 @@ export default async function DietPlanPage({
   /* Slots of the trainee held by plans this viewer may not see — the coach's,
      for a staff member. Always empty for the coach, who sees every plan. */
   let blockedPositions: number[] = [];
-  /* The template's own name. Empty for a trainee's plans, which are not a
-     template, and for a template saved before `group_name` existed — the coach
-     names that one the next time it is saved. */
+  /* The diet's own name, a template's or a trainee's. Empty for one saved
+     without it — the coach names that one the next time it is saved. */
   let generalName = "";
+  /* Every diet already written, for the "start from an existing one" picker.
+     Stays empty while a saved diet is being edited. */
+  let templates: DietTemplate[] = [];
 
   try {
     const profiles = await prisma.profiles.findMany({
@@ -93,12 +95,14 @@ export default async function DietPlanPage({
       const planRows = await prisma.diet_plans.findMany({
         where: { profile_id: selectedTraineeId },
         orderBy: { position: "asc" },
-        select: { id: true, name: true, position: true, meals_data: true, created_by: true },
+        select: { id: true, name: true, group_name: true, position: true, meals_data: true, created_by: true },
       });
       /* A staff member works only on the plans they made; the others still hold
          their slots, so the builder is told which ones to leave alone. */
       const mine = session.isAdmin ? planRows : planRows.filter((row) => row.created_by === session.userId);
       blockedPositions = planRows.filter((row) => !mine.includes(row)).map((row) => row.position);
+      /* The first choice that has it, the same name the library card reads. */
+      generalName = mine.find((row) => row.group_name)?.group_name ?? "";
       plans = mine.map((row) => ({
         id: row.id,
         name: row.name,
@@ -129,6 +133,47 @@ export default async function DietPlanPage({
         meals: asMeals(row.meals_data),
       }));
     }
+
+    if (!generalGroupId && plans.length === 0) {
+      const rows = await prisma.diet_plans.findMany({
+        /* A staff member starts only from a plan they can see in the library. */
+        where: { ...profileRowScope(session), ...ownWorkScope(session) },
+        orderBy: [{ updated_at: "desc" }, { position: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          group_name: true,
+          group_id: true,
+          position: true,
+          meals_data: true,
+          profiles: { select: { id: true, username: true, data: true } },
+        },
+      });
+
+      /* Folded into one entry per document, the way the library folds its
+         cards. The rows arrive last-saved first and a Map keeps insertion
+         order, so each entry sits where its newest choice puts it. Meals are
+         counted here so they never leave the server. */
+      const groups = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const key = row.profiles?.id ?? row.group_id ?? row.id;
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+      }
+      templates = [...groups].map(([key, group]) => {
+        group.sort((a, b) => a.position - b.position);
+        const owner = group[0].profiles;
+        const fullname = parseData(owner?.data).fullname;
+        return {
+          key,
+          planIds: group.map((row) => row.id),
+          name: group.find((row) => row.group_name)?.group_name || group[0].name,
+          ownerName: owner ? (typeof fullname === "string" && fullname) || owner.username : "",
+          meals: group.reduce((sum, row) => sum + asMeals(row.meals_data).length, 0),
+        };
+      });
+    }
   } catch (error) {
     console.error("Failed to fetch data for diet plan builder:", error);
   }
@@ -148,6 +193,7 @@ export default async function DietPlanPage({
           initialGeneralGroupId={generalGroupId}
           initialGeneralName={generalName}
           blockedPositions={blockedPositions}
+          initialTemplates={templates}
         />
       </div>
     </div>

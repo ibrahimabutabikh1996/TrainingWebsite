@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import AppToaster from "@/components/ui/AppToaster";
@@ -21,10 +21,16 @@ import {
   deleteDietPlanAction,
   saveGeneralDietPlanAction,
   deleteGeneralDietPlanAction,
+  loadDietTemplateAction,
 } from "./actions";
 import { Icon } from "@/components/Icon";
+import AdminModal from "../../components/AdminModal";
+import { arabicCount, CHOICE, MEAL } from "@/lib/arabicCount";
 import "../diet.css";
 import "./plan.css";
+/* For the `bldr-tpl` rules: "start from an existing one" is the same window
+   here as in the programme builder. */
+import "../../builder/builder.css";
 import { normalizeArabic, arabicIncludes } from "@/lib/arabicSearch";
 import { confirmDialog } from "@/lib/confirmDialog";
 import TraineeIntakeHelp from "@/components/admin/TraineeIntakeHelp";
@@ -33,6 +39,18 @@ import TraineeIntakeHelp from "@/components/admin/TraineeIntakeHelp";
    else about it behaves like a saved one, so the id is simply optional rather
    than a separate "draft" type. */
 type EditablePlan = { id: string | null; name: string; position: number; meals: MealsData };
+
+/** One existing diet in the "start from an existing one" list. Names and counts
+ *  only — the meals of the one picked are fetched on their own. */
+export type DietTemplate = {
+  key: string;
+  /** Its choices' rows, in slot order. */
+  planIds: string[];
+  name: string;
+  /** Empty for a general template. */
+  ownerName: string;
+  meals: number;
+};
 
 const snapshot = (plan: EditablePlan) => JSON.stringify({ name: plan.name, meals: plan.meals });
 
@@ -60,6 +78,7 @@ export default function DietPlanBuilder({
   initialGeneralGroupId = "",
   initialGeneralName = "",
   blockedPositions = [],
+  initialTemplates = [],
 }: {
   trainees: TraineeOption[];
   sources: NutritionSource[];
@@ -67,13 +86,15 @@ export default function DietPlanBuilder({
   initialTraineeId: string;
   /** The general template being edited, if any. Empty while a new one is written. */
   initialGeneralGroupId?: string;
-  /** That template's own name. Empty for a new one, and for one saved before
-      templates had a name of their own. */
+  /** The diet's own name, a template's or a trainee's. Empty for a new one,
+      and for one saved without it. */
   initialGeneralName?: string;
   /** Slots of this trainee taken by plans a staff member may not see. The
       server refuses a save into them; skipping them here is what keeps a new
       plan from being sent there at all. */
   blockedPositions?: number[];
+  /** Diets a new one may start from. Empty while a saved diet is being edited. */
+  initialTemplates?: DietTemplate[];
 }) {
   const router = useRouter();
 
@@ -119,7 +140,7 @@ export default function DietPlanBuilder({
      choices are saved in one press and the second must carry the id the first
      just created — a `router.replace` cannot be awaited into that loop. */
   const [groupId, setGroupId] = useState(initialGeneralGroupId);
-  /* The template's name, held apart from the choices because it is not one of
+  /* The diet's name, held apart from the choices because it is not one of
      them: the two alternatives are documents inside it, and this is what the
      library calls the thing holding them. */
   const [generalName, setGeneralName] = useState(initialGeneralName);
@@ -132,16 +153,92 @@ export default function DietPlanBuilder({
     [plans, saved]
   );
 
-  /* Renaming a template is an edit even when no choice was touched, so it arms
-     the save button on its own. Only in general mode — a trainee's plans have
-     no template name to change. */
-  const generalNameDirty = isGeneral && generalName.trim() !== savedGeneralName;
+  /* Renaming a diet is an edit even when no choice was touched, so it arms the
+     save button on its own. Not with no choice on screen: the name is stored on
+     the choices, so there would be nothing to write it to. */
+  const generalNameDirty = plans.length > 0 && generalName.trim() !== savedGeneralName;
 
   /* Switching trainee is a navigation, not local state: the plans belong to the
      URL, and the page remounts the builder on the new ?traineeId=. */
   const handleTraineeChange = async (id: string) => {
     if ((dirtyPositions.length > 0 || generalNameDirty) && !(await confirmDialog("هناك تعديلات غير محفوظة ستفقد. المتابعة؟"))) return;
     router.push(id ? `/admin/diet/plan?traineeId=${id}` : "/admin/diet/plan");
+  };
+
+  /* "Start from an existing diet": the picker, its search box, and the entry
+     being loaded. */
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [templateLoading, setTemplateLoading] = useState<string | null>(null);
+
+  const openPositions = Array.from({ length: MAX_PLANS_PER_TRAINEE }, (_, i) => i + 1).filter(
+    (p) => !blockedPositions.includes(p)
+  );
+
+  /* Only while nothing on this screen is saved: a loaded diet replaces what is
+     here, and that must never be a row that already exists. */
+  const canStartFromTemplate =
+    initialTemplates.length > 0 &&
+    sources.length > 0 &&
+    openPositions.length > 0 &&
+    !groupId &&
+    plans.every((p) => p.id === null);
+
+  const templateQ = normalizeArabic(templateQuery);
+  const filteredTemplates = !templateQ
+    ? initialTemplates
+    : initialTemplates.filter(
+        (t) => arabicIncludes(t.name, templateQ) || arabicIncludes(t.ownerName || "نظام عام", templateQ)
+      );
+
+  useEffect(() => {
+    if (!showTemplates) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || templateLoading !== null) return;
+      setShowTemplates(false);
+      setTemplateQuery("");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showTemplates, templateLoading]);
+
+  /* Loads an existing diet as the starting point for a new one. No row id is
+     kept and every meal and item gets a fresh one, so the save creates and the
+     original stays as it is. */
+  const handlePickTemplate = async (template: DietTemplate) => {
+    setTemplateLoading(template.key);
+    try {
+      const res = await loadDietTemplateAction(template.planIds);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+
+      const loaded: EditablePlan[] = res.choices.slice(0, openPositions.length).map((choice, i) => ({
+        id: null,
+        name: choice.name,
+        position: openPositions[i],
+        meals: choice.meals.map((m) => ({
+          ...m,
+          id: crypto.randomUUID(),
+          items: m.items.map((item) => ({ ...item, id: crypto.randomUUID() })),
+        })),
+      }));
+      setPlans(loaded);
+      setActivePosition(loaded[0].position);
+      setGeneralName(isGeneral ? `${res.name} (نسخة)` : res.name);
+      setShowTemplates(false);
+      setTemplateQuery("");
+      toast.success(`تم تحميل نسخة من "${res.name}" — عدّلها ثم احفظها كنظام جديد.`);
+      if (loaded.length < res.choices.length) {
+        toast("لدى المشترك خانة واحدة فارغة، فحُمّل الخيار الأول فقط.");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("تعذّر تحميل النظام الغذائي");
+    } finally {
+      setTemplateLoading(null);
+    }
   };
 
   const updateActivePlan = (fn: (plan: EditablePlan) => EditablePlan) => {
@@ -161,7 +258,7 @@ export default function DietPlanBuilder({
       toast.error(
         blockedPositions.length > 0
           ? "لا توجد خانة فارغة لهذا المشترك"
-          : `لا يمكن إضافة أكثر من ${MAX_PLANS_PER_TRAINEE} نظامين للمشترك`
+          : "لا يمكن إضافة أكثر من نظامين للمشترك"
       );
       return;
     }
@@ -384,15 +481,21 @@ export default function DietPlanBuilder({
       return;
     }
     const pending = plans.filter((p) => dirtyPositions.includes(p.position));
-    if (pending.length === 0) {
+    if (pending.length === 0 && !generalNameDirty) {
       toast("لا توجد تعديلات للحفظ");
       return;
     }
-    if (pending.some((p) => !p.name.trim())) {
+    if (!generalName.trim()) {
       toast.error("اسم النظام الغذائي مطلوب");
       return;
     }
-    if (pending.some((p) => p.meals.some((m) => !m.name.trim()))) {
+    /* A rename alone is carried by the first choice, as in the general save. */
+    const toSave = pending.length > 0 ? pending : plans.slice(0, 1);
+    if (toSave.some((p) => !p.name.trim())) {
+      toast.error("اسم الخيار مطلوب");
+      return;
+    }
+    if (toSave.some((p) => p.meals.some((m) => !m.name.trim()))) {
       toast.error("يرجى تسمية جميع الوجبات");
       return;
     }
@@ -403,11 +506,12 @@ export default function DietPlanBuilder({
          position) unique index, and a failure half-way should leave the
          snapshots of whatever did save already updated. */
       const savedNow: Record<number, string> = {};
-      for (const plan of pending) {
+      for (const plan of toSave) {
         const res = await saveDietPlanAction({
           traineeId: initialTraineeId,
           position: plan.position,
           name: plan.name.trim(),
+          groupName: generalName.trim(),
           meals: plan.meals,
         });
         if (!res.success) {
@@ -421,6 +525,7 @@ export default function DietPlanBuilder({
         );
       }
       setSaved((prev) => ({ ...prev, ...savedNow }));
+      setSavedGeneralName(generalName.trim());
       toast.success("تم حفظ النظام الغذائي");
     } finally {
       setIsSaving(false);
@@ -517,6 +622,13 @@ export default function DietPlanBuilder({
             />
           </label>
 
+          {canStartFromTemplate && (
+            <button type="button" onClick={() => setShowTemplates(true)} className="diet-btn-secondary">
+              <Icon name="content_copy" style={{ fontSize: 20 }} />
+              <span>ابدأ من نظام موجود</span>
+            </button>
+          )}
+
           <button
             onClick={handleSave}
             className="diet-add-btn"
@@ -547,12 +659,11 @@ export default function DietPlanBuilder({
         </div>
       ) : (
         <>
-          {/* The template's own name, above the tabs because it names the thing
-              the tabs are inside — the card the library shows, which used to
-              have to borrow the first choice's name. Written once at creation
-              and editable here afterwards. Prescribed plans have no such
-              document, so this belongs to general mode alone. */}
-          {isGeneral && !generalMissing && (
+          {/* The diet's own name, above the tabs because it names the thing the
+              tabs are inside — the card the library shows, which used to have
+              to borrow the first choice's name. Hidden while a trainee has no
+              choice yet, when there is nothing to name. */}
+          {plans.length > 0 && !generalMissing && (
             <div className="dplan-toolbar">
               <label className="dplan-name" style={{ flex: 1 }}>
                 <span>اسم النظام الغذائي</span>
@@ -640,11 +751,10 @@ export default function DietPlanBuilder({
             <>
               <div className="dplan-toolbar">
                 <label className="dplan-name">
-                  {/* Named for what it is in each mode: in a template this is
-                      the alternative's own name, beside the template's above —
-                      two fields reading "اسم النظام" would be two fields nobody
-                      can tell apart. A trainee's screen is unchanged. */}
-                  <span>{isGeneral ? "اسم الخيار" : "اسم النظام"}</span>
+                  {/* The alternative's own name, beside the diet's above — two
+                      fields reading "اسم النظام" would be two fields nobody can
+                      tell apart. */}
+                  <span>اسم الخيار</span>
                   <input
                     value={activePlan.name}
                     onChange={(e) => updateActivePlan((p) => ({ ...p, name: e.target.value }))}
@@ -874,6 +984,62 @@ export default function DietPlanBuilder({
           )}
         </>
       )}
+
+      <AdminModal
+        isOpen={showTemplates}
+        onClose={() => { setShowTemplates(false); setTemplateQuery(""); }}
+        title="ابدأ من نظام موجود"
+        icon="content_copy"
+        maxWidth={620}
+      >
+        <div className="bldr-tpl">
+          <p className="bldr-tpl-lead">
+            اختر نظاماً لتُحمَّل خياراته ووجباته هنا كنسخة جديدة. عدّل ما تشاء ثم احفظ — النظام الأصلي
+            وصاحبه لا يتأثران.
+          </p>
+
+          {/* Only worth saying when there is something to lose. */}
+          {(dirtyPositions.length > 0 || generalNameDirty) && (
+            <p className="bldr-tpl-warn">
+              <Icon name="warning" />
+              سيحل النظام المختار محل ما كتبته في هذه الصفحة حتى الآن.
+            </p>
+          )}
+
+          <div className="bldr-tpl-search">
+            <Icon name="search" />
+            <input
+              type="text"
+              value={templateQuery}
+              onChange={(e) => setTemplateQuery(e.target.value)}
+              placeholder="ابحث باسم النظام أو المشترك…"
+            />
+          </div>
+
+          <ul className="bldr-tpl-list">
+            {filteredTemplates.length === 0 ? (
+              <li className="bldr-tpl-empty">لا توجد أنظمة مطابقة.</li>
+            ) : (
+              filteredTemplates.map((t) => (
+                <li key={t.key}>
+                  <button type="button" onClick={() => handlePickTemplate(t)} disabled={templateLoading !== null}>
+                    <span className="bldr-tpl-name">
+                      <strong>{t.name}</strong>
+                      <small>{t.ownerName || "نظام عام"}</small>
+                    </span>
+                    <span className="bldr-tpl-meta">
+                      {arabicCount(t.planIds.length, CHOICE)} · {arabicCount(t.meals, MEAL)}
+                    </span>
+                    <span className="bldr-tpl-take">
+                      {templateLoading === t.key ? "جارٍ التحميل…" : "استخدام"}
+                    </span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      </AdminModal>
 
       {pickerMealId && (
         <SourcePicker

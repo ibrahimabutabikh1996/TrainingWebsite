@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { createdBy, ownWorkScope, requireAdminAction, sessionMadeIt, sessionMaySeeTrainee } from "@/lib/authGuard";
+import { createdBy, ownWorkScope, profileRowScope, requireAdminAction, sessionMadeIt, sessionMaySeeTrainee } from "@/lib/authGuard";
 import { asMeals, MAX_PLANS_PER_TRAINEE, type MealsData } from "@/types/diet";
 
 /* Prescribing food to a named trainee is the coach's act, so both actions ask
@@ -21,10 +21,55 @@ function revalidateFor(traineeId: string) {
   revalidatePath(`/admin/profile/${traineeId}`);
 }
 
+/**
+ * The contents of one existing diet, for the builder to start a new one from —
+ * the counterpart of `loadCourseTemplateAction`.
+ *
+ * Read-only, and no row id comes back, so nothing the caller does with this can
+ * be saved over the original. `planIds` are the choices of one library card.
+ */
+export async function loadDietTemplateAction(planIds: string[]) {
+  const session = await requireAdminAction("diet.edit");
+  if (!session) return DENIED;
+
+  if (
+    !Array.isArray(planIds) ||
+    planIds.length === 0 ||
+    planIds.length > MAX_PLANS_PER_TRAINEE ||
+    !planIds.every((id) => typeof id === "string" && isValidUUID(id))
+  ) {
+    return { success: false as const, error: "معرّف النظام غير صالح" };
+  }
+
+  try {
+    const rows = await prisma.diet_plans.findMany({
+      /* A staff member starts only from a plan they can see in the library. */
+      where: { id: { in: planIds }, ...profileRowScope(session), ...ownWorkScope(session) },
+      orderBy: { position: "asc" },
+      select: { name: true, group_name: true, meals_data: true },
+    });
+    if (rows.length === 0) {
+      return { success: false as const, error: "النظام الغذائي غير موجود" };
+    }
+
+    return {
+      success: true as const,
+      name: rows.find((row) => row.group_name)?.group_name || rows[0].name,
+      choices: rows.map((row) => ({ name: row.name, meals: asMeals(row.meals_data) })),
+    };
+  } catch (error) {
+    console.error("Failed to load diet template:", error);
+    return { success: false as const, error: "تعذّر تحميل النظام الغذائي" };
+  }
+}
+
 export async function saveDietPlanAction(input: {
   traineeId: string;
   position: number;
+  /** This choice's name. */
   name: string;
+  /** The diet's own name — what the library card is called. */
+  groupName: string;
   meals: unknown;
 }) {
   const session = await requireAdminAction("diet.edit");
@@ -49,6 +94,10 @@ export async function saveDietPlanAction(input: {
      unhandled server-action rejection rather than an error message. */
   const name = typeof input.name === "string" ? input.name.trim().slice(0, 120) : "";
   if (!name) {
+    return { success: false as const, error: "اسم الخيار مطلوب" };
+  }
+  const groupName = typeof input.groupName === "string" ? input.groupName.trim().slice(0, 120) : "";
+  if (!groupName) {
     return { success: false as const, error: "اسم النظام الغذائي مطلوب" };
   }
 
@@ -81,9 +130,16 @@ export async function saveDietPlanAction(input: {
        Saving the same slot twice must update it, never add a second row. */
     const saved = await prisma.diet_plans.upsert({
       where: { profile_id_position: { profile_id: traineeId, position } },
-      create: { profile_id: traineeId, position, name, meals_data: meals, ...createdBy(session) },
-      update: { name, meals_data: meals },
+      create: { profile_id: traineeId, position, name, group_name: groupName, meals_data: meals, ...createdBy(session) },
+      update: { name, group_name: groupName, meals_data: meals },
       select: { id: true },
+    });
+
+    /* The name belongs to the whole diet, so the other choice carries it too.
+       A staff member renames only the plans they made. */
+    await prisma.diet_plans.updateMany({
+      where: { profile_id: traineeId, position: { not: position }, ...ownWorkScope(session) },
+      data: { group_name: groupName },
     });
 
     revalidateFor(traineeId);
