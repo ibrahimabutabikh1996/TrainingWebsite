@@ -21,9 +21,14 @@ const isValidUUID = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 /**
- * Gives a trainee their own copy of another trainee's diet plan.
+ * Gives a trainee a diet plan of their own.
  *
- * A copy, never a shared row — the same rule `assignCourseAction` was rewritten
+ * A whole general template is handed over as it is — the same rows, so
+ * assigning does not leave a twin of it in the library. Everything else is
+ * copied: another trainee's plan, one choice out of a template that keeps its
+ * others, and a template a staff member made.
+ *
+ * Never a shared row — the same rule `assignCourseAction` was rewritten
  * to obey, and for the same reason: two people pointed at one `meals_data` blob
  * means editing it for one silently rewrites the other's, with nothing on
  * screen to say the document is shared. Here the stakes are higher than a
@@ -74,19 +79,28 @@ export async function copyDietPlanToTraineeAction(input: {
        read in slot order too, for the same reason, and a copy narrowed to one
        choice is simply a list of one — which is what lets everything below
        treat every source the same. */
+    const sourceFields = {
+      id: true,
+      name: true,
+      group_name: true,
+      meals_data: true,
+      profile_id: true,
+      group_id: true,
+      created_by_name: true,
+    } as const;
     const [sources, target] = await Promise.all([
       groupId
         ? prisma.diet_plans.findMany({
             /* A staff member copies only from a template they made. */
             where: { group_id: groupId, profile_id: null, ...ownWorkScope(session) },
             orderBy: { position: "asc" },
-            select: { name: true, meals_data: true },
+            select: sourceFields,
           })
         : prisma.diet_plans.findMany({
             /* …and only from a plan they can see in the library. */
             where: { id: { in: ids }, ...profileRowScope(session), ...ownWorkScope(session) },
             orderBy: { position: "asc" },
-            select: { name: true, meals_data: true },
+            select: sourceFields,
           }),
       prisma.profiles.findUnique({
         where: { id: traineeId },
@@ -141,6 +155,8 @@ export async function copyDietPlanToTraineeAction(input: {
         profile_id: traineeId,
         position: free[i],
         name,
+        /* The diet's own name travels with it, apart from its choices' names. */
+        group_name: source.group_name,
         /* Re-narrowed on the way out rather than trusted: `asMeals` is the same
            function every reader of this column goes through, so the copy cannot
            carry a shape the original's readers would have rejected. */
@@ -149,19 +165,50 @@ export async function copyDietPlanToTraineeAction(input: {
       };
     });
 
+    /* Handed over rather than copied when it is a general template, whole, and
+       not a staff member's work under the coach's hand. Named rows are whole
+       when their template has no other choice left behind. */
+    const { group_id: sourceGroup } = sources[0];
+    const handOver =
+      sources.every(
+        (s) =>
+          s.profile_id === null &&
+          s.group_id === sourceGroup &&
+          !(session.isAdmin && s.created_by_name !== null)
+      ) &&
+      (!!groupId ||
+        !sourceGroup ||
+        (await prisma.diet_plans.count({
+          where: { group_id: sourceGroup, id: { notIn: sources.map((s) => s.id) } },
+        })) === 0);
+
     /* All of a template's choices land, or none do. Created one at a time
        outside a transaction, a failure on the second would leave the trainee
        holding half a diet the coach believes they gave whole. */
-    await prisma.$transaction(rows.map((data) => prisma.diet_plans.create({ data })));
+    await prisma.$transaction(
+      rows.map((data, i) =>
+        handOver
+          ? prisma.diet_plans.update({
+              /* Still nobody's, or the whole assignment fails: a template
+                 someone else has just been given must not be taken from them. */
+              where: { id: sources[i].id, profile_id: null },
+              data: {
+                profile_id: traineeId,
+                group_id: null,
+                position: data.position,
+                name: data.name,
+              },
+            })
+          : prisma.diet_plans.create({ data })
+      )
+    );
 
     revalidatePath("/admin/diet/library");
     revalidatePath("/admin/diet/plan");
     revalidatePath(`/admin/profile/${traineeId}`);
 
-    /* The first choice's name, because that is what the toast says was
-       created — a template's second choice is not a second thing the coach
-       asked for, it came along with it. */
-    return { success: true as const, name: rows[0].name, choices: rows.length };
+    /* The diet's own name, or the first choice's for a diet that has none. */
+    return { success: true as const, name: sources[0].group_name || rows[0].name, choices: rows.length };
   } catch (error) {
     /* Two copies racing for the same free slot both pass the scan above and
        then meet uq_diet_plans_profile_position. That is the unique index doing
@@ -171,6 +218,43 @@ export async function copyDietPlanToTraineeAction(input: {
     }
     console.error("Failed to copy diet plan:", error);
     return { success: false as const, error: "تعذّر نسخ النظام الغذائي" };
+  }
+}
+
+/**
+ * Pins a library card to the top, or takes the pin off. `planIds` are every
+ * choice of the card, so it is pinned and unpinned whole.
+ */
+export async function setDietPinnedAction(planIds: string[], pinned: boolean) {
+  const session = await requireAdminAction("diet.edit");
+  if (!session) return DENIED;
+
+  const ids = Array.isArray(planIds) ? planIds : [];
+  if (ids.length === 0 || ids.length > MAX_PLANS_PER_TRAINEE || !ids.every(isValidUUID)) {
+    return { success: false as const, error: "طلب غير صالح" };
+  }
+
+  try {
+    /* A staff member pins only a plan they can see in the library. */
+    const rows = await prisma.diet_plans.findMany({
+      where: { id: { in: ids }, ...profileRowScope(session), ...ownWorkScope(session) },
+      select: { id: true },
+    });
+    if (rows.length === 0) return { success: false as const, error: "النظام الغذائي غير موجود" };
+
+    /* Raw, because a client update also writes `updated_at` and the library
+       would read a pin as an edit. */
+    await prisma.$executeRaw`
+      UPDATE public.diet_plans
+      SET pinned_at = ${pinned === true ? new Date() : null}::timestamptz
+      WHERE id = ANY(${rows.map((row) => row.id)}::uuid[])
+    `;
+
+    revalidatePath("/admin/diet/library");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Failed to change a diet pin:", error);
+    return { success: false as const, error: "تعذّر تغيير تثبيت النظام الغذائي" };
   }
 }
 
@@ -264,7 +348,7 @@ export async function duplicateDietPlanAction(input: {
        a template saved before templates carried a name. The choices keep their
        names either way: they are read inside the template, on tabs that already
        sit beside each other. */
-    const name = await uniqueGeneralName(`${sources[0].group_name || sources[0].name} (نسخة)`);
+    const name = await uniqueGeneralName(`${sources.find((s) => s.group_name)?.group_name || sources[0].name} (نسخة)`);
     const newGroupId = crypto.randomUUID();
 
     const rows = sources.map((source, i) => ({

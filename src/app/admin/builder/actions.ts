@@ -264,6 +264,28 @@ export async function saveCourseAction(data: {
   }
 }
 
+/** Pins a course to the top of the library, or takes the pin off. */
+export async function setCoursePinnedAction(courseId: string, pinned: boolean) {
+  const session = await requireAdminAction("courses.edit");
+  if (!session) return DENIED;
+
+  if (!isValidUUID(courseId)) return { success: false, error: "معرّف الكورس غير صالح" };
+
+  try {
+    const { count } = await prisma.courses.updateMany({
+      /* A staff member pins only a course they made. */
+      where: { id: courseId, ...ownWorkScope(session) },
+      data: { pinned_at: pinned === true ? new Date() : null },
+    });
+    if (count === 0) return { success: false, error: "الكورس غير موجود" };
+
+    revalidatePath("/admin/courses");
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: errorMessage(error, "تعذّر تغيير تثبيت الكورس") };
+  }
+}
+
 export async function deleteCourseAction(courseId: string) {
   const session = await requireAdminAction("courses.edit");
   if (!session) return DENIED;
@@ -301,15 +323,20 @@ export async function deleteCourseAction(courseId: string) {
 }
 
 /**
- * Gives a trainee their own copy of a library course.
+ * Gives a trainee a course of their own.
+ *
+ * A course nobody has ever been on is handed over as it is — the same row, so
+ * assigning does not leave a twin of it in the library. Every other course is
+ * copied: one in use, one a past trainee's history still points at, and one a
+ * staff member made, whose access to it must not follow it to this trainee.
  *
  * It used to point `profiles.current_course_id` straight at the course it was
  * handed. That is what made the library dangerous to reuse: assign one course
  * to two people and they shared a single `days_data` blob, so tailoring it for
  * one rewrote the other's programme, with nothing on either screen to say the
- * document was shared. The library holds templates now, and this takes one.
+ * document was shared. That is why the copy stays for a course already in use.
  *
- * The copy is named after the trainee, because a library of six rows called
+ * The result is named after the trainee, because a library of six rows called
  * "برنامج التنشيف" is a library the coach has to open one by one.
  */
 export async function assignCourseAction(courseId: string, traineeId: string) {
@@ -349,16 +376,34 @@ export async function assignCourseAction(courseId: string, traineeId: string) {
     /* One transaction, and the copy is created inside it. Created before it, a
        failure in the assignment would leave a course in the library that
        belongs to nobody and that the coach never asked for. */
-    const copy = await prisma.$transaction(async (tx) => {
-      const created = await tx.courses.create({
-        data: {
-          name,
-          description: source.description,
-          days_data: asDays(source.days_data),
-          coach_id: session.userId,
-          ...createdBy(session),
+    const assigned = await prisma.$transaction(async (tx) => {
+      /* Takes the course itself when nobody has been on it. The old name is in
+         the filter so that two assignments racing for one course cannot both
+         take it: the first renames it, and the second finds nothing and
+         copies. */
+      const { count } = await tx.courses.updateMany({
+        where: {
+          id: courseId,
+          name: source.name,
+          profiles: { none: {} },
+          client_courses: { none: {} },
+          ...(session.isAdmin ? { created_by_name: null } : ownWorkScope(session)),
         },
+        data: { name },
       });
+
+      const created =
+        count === 1
+          ? { id: courseId, name }
+          : await tx.courses.create({
+              data: {
+                name,
+                description: source.description,
+                days_data: asDays(source.days_data),
+                coach_id: session.userId,
+                ...createdBy(session),
+              },
+            });
 
       await tx.client_courses.updateMany({
         where: { client_id: traineeId, is_active: true },
@@ -382,7 +427,7 @@ export async function assignCourseAction(courseId: string, traineeId: string) {
     revalidatePath("/admin/courses");
     revalidatePath("/admin/builder");
 
-    return { success: true, courseId: copy.id, name: copy.name };
+    return { success: true, courseId: assigned.id, name: assigned.name };
   } catch (error) {
     console.error("Failed to assign course:", error);
     return { success: false, error: errorMessage(error, "حدث خطأ أثناء تعيين الكورس") };

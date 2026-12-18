@@ -15,7 +15,7 @@ import {
   isSupersetExercise,
 } from "@/types/admin";
 import AdminModal from "../components/AdminModal";
-import { deleteCourseAction, assignCourseAction, duplicateCourseAction } from "../builder/actions";
+import { deleteCourseAction, assignCourseAction, duplicateCourseAction, setCoursePinnedAction } from "../builder/actions";
 import { arabicCount, DAY, EXERCISE, TRAINEE } from "@/lib/arabicCount";
 import { toast } from "react-hot-toast";
 import AppToaster from "@/components/ui/AppToaster";
@@ -33,6 +33,7 @@ const SORTS: [string, string][] = [
   ["newest", "الأحدث"],
   ["oldest", "الأقدم"],
   ["name", "الاسم"],
+  ["pinned", "المثبّتة"],
 ];
 
 export default function AdminCoursesClient({
@@ -116,6 +117,7 @@ export default function AdminCoursesClient({
   const query = normalizeArabic(searchTerm);
   const filteredCourses = courses
     .filter((c) => {
+      if (activeFilter === "pinned" && !c.pinned) return false;
       const matchesQuery =
         !query ||
         arabicIncludes(c.name, query) ||
@@ -124,6 +126,8 @@ export default function AdminCoursesClient({
       return matchesQuery;
     })
     .sort((a, b) => {
+      /* Pinned courses lead whatever the order is. */
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
       const at = new Date(a.created_at).getTime();
       const bt = new Date(b.created_at).getTime();
       if (activeFilter === "oldest") return at - bt;
@@ -182,15 +186,33 @@ export default function AdminCoursesClient({
     }
   };
 
+  const handleTogglePin = async (course: Course) => {
+    setIsActionLoading(true);
+    try {
+      const result = await setCoursePinnedAction(course.id, !course.pinned);
+      if (result.success) {
+        toast.success(course.pinned ? "تم إلغاء تثبيت الكورس" : "تم تثبيت الكورس في البداية");
+        router.refresh();
+      } else {
+        toast.error(result.error || "تعذّر تغيير تثبيت الكورس");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("تعذّر تغيير تثبيت الكورس");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   const handleAssignCourse = async () => {
     if (!showAssignModal || !selectedTraineeId) return;
     setIsActionLoading(true);
-    const toastId = toast.loading("جاري تجهيز نسخة المشترك...");
+    const toastId = toast.loading("جاري تعيين الكورس...");
 
     try {
       const result = await assignCourseAction(showAssignModal, selectedTraineeId);
       if (result.success) {
-        toast.success("تم التعيين — للمشترك الآن نسخته الخاصة من الكورس.", { id: toastId });
+        toast.success("تم التعيين — الكورس الآن خاص بهذا المشترك وحده.", { id: toastId });
         setShowAssignModal(null);
         setSelectedTraineeId("");
         router.refresh();
@@ -263,6 +285,7 @@ export default function AdminCoursesClient({
               <div className="co-segment" role="group" aria-label="الترتيب">
                 {SORTS.map(([v, label]) => (
                   <button key={v} type="button" onClick={() => setActiveFilter(v)} aria-pressed={activeFilter === v}>
+                    {v === "pinned" && <Icon name="push_pin" style={{ marginInlineEnd: 4, verticalAlign: "-2px" }} />}
                     {label}
                   </button>
                 ))}
@@ -282,7 +305,9 @@ export default function AdminCoursesClient({
                 <p>
                   {courses.length === 0
                     ? "لا توجد كورسات بعد — ابدأ بإنشاء كورس جديد"
-                    : "لا توجد كورسات تطابق البحث أو التصفية الحالية"}
+                    : activeFilter === "pinned" && !courses.some((c) => c.pinned)
+                      ? "لا توجد كورسات مثبّتة — اضغط علامة الدبوس أعلى أي كورس لتثبيته"
+                      : "لا توجد كورسات تطابق البحث أو التصفية الحالية"}
                 </p>
                 {courses.length === 0 ? (
                   canEdit && <Link href="/admin/builder" className="co-add-btn">
@@ -292,7 +317,7 @@ export default function AdminCoursesClient({
                 ) : (
                   <button
                     className="co-add-btn"
-                    onClick={() => setSearchTerm("")}
+                    onClick={() => { setSearchTerm(""); if (activeFilter === "pinned") setActiveFilter("newest"); }}
                   >
                     <Icon name="filter_alt_off" style={{ fontSize: 20 }} />
                     <span>إزالة التصفية</span>
@@ -324,6 +349,23 @@ export default function AdminCoursesClient({
                             : "لا يوجد وصف لهذا الكورس"}
                         </p>
                       </div>
+                      {canEdit ? (
+                        <button
+                          className="co-icon-btn"
+                          onClick={(e) => { e.stopPropagation(); handleTogglePin(course); }}
+                          disabled={isActionLoading}
+                          aria-pressed={!!course.pinned}
+                          title={course.pinned ? "إلغاء التثبيت" : "تثبيت في البداية"}
+                          aria-label={`تثبيت ${course.name} في البداية`}
+                          style={course.pinned ? { color: "var(--primary-on-tint)" } : undefined}
+                        >
+                          <Icon name="push_pin" style={course.pinned ? { fill: "currentColor" } : undefined} />
+                        </button>
+                      ) : (
+                        course.pinned && (
+                          <Icon name="push_pin" title="مثبّت" style={{ color: "var(--primary-on-tint)", fill: "currentColor" }} />
+                        )
+                      )}
                     </div>
 
                     <div className="co-chips">
@@ -798,12 +840,14 @@ export default function AdminCoursesClient({
             <label style={{ display: "block", fontSize: "0.95rem", color: "var(--admin-on-surface)", marginBottom: 12, fontWeight: 500 }}>
               اختر المشترك الذي ترغب في تعيين الكورس له:
             </label>
-            {/* The coach is choosing from a library of templates, and what they
-                get is a copy. Saying so here is the difference between "I edited
-                Ahmad's programme" and "I edited everyone's". */}
+            {/* Which of the two happens — the course itself moving to the
+                trainee, or a copy — decides whether the coach still has it in
+                the library afterwards, so it is said before they press. */}
             <p style={{ margin: "0 0 12px 0", fontSize: "0.82rem", color: "var(--admin-outline)", lineHeight: 1.7 }}>
-              سيحصل المشترك على <strong style={{ color: "var(--admin-on-surface)" }}>نسخة خاصة به</strong> من هذا الكورس،
-              فأي تعديل عليها لاحقاً يخصّه وحده ولا يمسّ الكورس الأصلي ولا بقية المشتركين.
+              الكورس الذي لم يُعيَّن لأحد من قبل يصبح{" "}
+              <strong style={{ color: "var(--admin-on-surface)" }}>هو نفسه خاصاً بالمشترك</strong> دون إنشاء نسخة ثانية —
+              انسخه قبل التعيين إن أردت الاحتفاظ به. أما الكورس المعيَّن سابقاً أو الذي أنشأه مشرف، فيحصل المشترك على
+              نسخة خاصة به منه ويبقى الأصل كما هو.
             </p>
             <div style={{ marginBottom: 24 }}>
               {/* The one list in the panel as long as the subscriber roll, and

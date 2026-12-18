@@ -569,6 +569,9 @@ model courses {
   /// housekeeping writes (a cover image swapped out, a staff member deleted)
   /// do not move a course up. See prisma/manual/2026-12-12-courses-updated-at.sql.
   updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  /// When the course was pinned to the top of the library; NULL when it is not.
+  /// See prisma/manual/2026-12-18-library-pins.sql.
+  pinned_at       DateTime?         @db.Timestamptz(6)
   cover_image     String?
   description     String?
   /// The staff member who made this course; NULL for the coach's own. A plain
@@ -816,11 +819,6 @@ model diet_plans {
   /// this column is not a second way to do it. See
   /// prisma/manual/2026-09-06-general-diet-plan-choices.sql.
   group_id   String?  @db.Uuid
-  /// The template's own name — what the library card is called. A property of
-  /// the group, so every row of one carries the same value. NULL on every
-  /// prescribed row, whose card is named as it always was, and on every
-  /// template written before the column existed, which falls back to the first
-  /// choice's name. See prisma/manual/2026-09-11-general-diet-plan-name.sql.
   group_name String?
   /// Coach-facing label, e.g. "نظام يوم التمرين".
   name       String
@@ -835,6 +833,10 @@ model diet_plans {
   meals_data Json     @default("{}")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  /// When the card was pinned to the top of the library; NULL when it is not.
+  /// Written with raw SQL, because a client update would move `updated_at`.
+  /// See prisma/manual/2026-12-18-library-pins.sql.
+  pinned_at  DateTime? @db.Timestamptz(6)
   /// The staff member who made this plan; NULL for the coach's own. Same shape
   /// as `courses.created_by` — see prisma/manual/2026-10-09-created-by.sql.
   created_by      String? @db.Uuid

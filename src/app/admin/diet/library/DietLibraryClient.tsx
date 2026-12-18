@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AdminModal from "../../components/AdminModal";
 import { deleteDietPlanAction, deleteGeneralDietGroupAction } from "../plan/actions";
-import { copyDietPlanToTraineeAction, duplicateDietPlanAction } from "./actions";
+import { copyDietPlanToTraineeAction, duplicateDietPlanAction, setDietPinnedAction } from "./actions";
 import { type MealsData } from "@/types/diet";
 import type { TraineeOption } from "@/types/admin";
 import { arabicCount, CHOICE, MEAL } from "@/lib/arabicCount";
@@ -49,6 +49,8 @@ export type LibraryPlan = {
   choices: LibraryChoice[];
   created_at: string;
   updated_at: string;
+  /** Pinned to the top of the library. */
+  pinned: boolean;
   ownerId: string;
   ownerName: string;
   ownerUsername: string;
@@ -73,6 +75,7 @@ const SORTS: [string, string][] = [
   ["newest", "الأحدث"],
   ["oldest", "الأقدم"],
   ["name", "الاسم"],
+  ["pinned", "المثبّتة"],
 ];
 
 export default function DietLibraryClient({
@@ -114,6 +117,7 @@ export default function DietLibraryClient({
   const query = normalizeArabic(searchTerm);
   const filteredPlans = plans
     .filter((plan) => {
+      if (activeFilter === "pinned" && !plan.pinned) return false;
       if (!query) return true;
       /* The trainee's name and username are searchable too — on this page the
          owner is half of what identifies a plan, and "أنظمة أحمد" is the
@@ -131,6 +135,8 @@ export default function DietLibraryClient({
       );
     })
     .sort((a, b) => {
+      /* Pinned plans lead whatever the order is. */
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (activeFilter === "oldest") {
         return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
       }
@@ -213,10 +219,28 @@ export default function DietLibraryClient({
     }
   };
 
+  const handleTogglePin = async (plan: LibraryPlan) => {
+    setIsActionLoading(true);
+    try {
+      const result = await setDietPinnedAction(plan.choices.map((choice) => choice.id), !plan.pinned);
+      if (result.success) {
+        toast.success(plan.pinned ? "تم إلغاء تثبيت النظام" : "تم تثبيت النظام في البداية");
+        router.refresh();
+      } else {
+        toast.error(result.error || "تعذّر تغيير تثبيت النظام الغذائي");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("تعذّر تغيير تثبيت النظام الغذائي");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   const handleCopyPlan = async () => {
     if (!showCopyModal || !selectedTraineeId) return;
     setIsActionLoading(true);
-    const toastId = toast.loading("جاري تجهيز نسخة المشترك...");
+    const toastId = toast.loading("جاري تعيين النظام الغذائي...");
 
     try {
       const source = planById(showCopyModal);
@@ -236,8 +260,8 @@ export default function DietLibraryClient({
       if (result.success) {
         toast.success(
           result.choices > 1
-            ? `تم نسخ «${result.name}» بخياريه — نسخة مستقلة يملكها المشترك وحده.`
-            : `تم إنشاء «${result.name}» — نسخة مستقلة يملكها المشترك وحده.`,
+            ? `تم تعيين «${result.name}» بخياريه — يخصّ المشترك وحده.`
+            : `تم تعيين «${result.name}» — يخصّ المشترك وحده.`,
           { id: toastId, duration: 5000 }
         );
         setShowCopyModal(null);
@@ -313,6 +337,7 @@ export default function DietLibraryClient({
                     onClick={() => setActiveFilter(v)}
                     aria-pressed={activeFilter === v}
                   >
+                    {v === "pinned" && <Icon name="push_pin" style={{ marginInlineEnd: 4, verticalAlign: "-2px" }} />}
                     {label}
                   </button>
                 ))}
@@ -332,7 +357,9 @@ export default function DietLibraryClient({
                 <p>
                   {plans.length === 0
                     ? "لا توجد أنظمة غذائية بعد — ابدأ بتصميم نظام لأحد المشتركين"
-                    : "لا توجد أنظمة تطابق البحث الحالي"}
+                    : activeFilter === "pinned" && !plans.some((p) => p.pinned)
+                      ? "لا توجد أنظمة مثبّتة — اضغط علامة الدبوس أعلى أي نظام لتثبيته"
+                      : "لا توجد أنظمة تطابق البحث الحالي"}
                 </p>
                 {plans.length === 0 ? (
                   canEdit && <Link href="/admin/diet/plan" className="co-add-btn">
@@ -340,7 +367,7 @@ export default function DietLibraryClient({
                     <span>تصميم نظام غذائي</span>
                   </Link>
                 ) : (
-                  <button className="co-add-btn" onClick={() => setSearchTerm("")}>
+                  <button className="co-add-btn" onClick={() => { setSearchTerm(""); if (activeFilter === "pinned") setActiveFilter("newest"); }}>
                     <Icon name="filter_alt_off" style={{ fontSize: 20 }} />
                     <span>إزالة التصفية</span>
                   </button>
@@ -376,6 +403,26 @@ export default function DietLibraryClient({
                             two kinds are told apart at a glance. */}
                         <p>{plan.ownerId ? plan.ownerName : "نظام عام — بلا مشترك"}</p>
                       </div>
+                      {canEdit ? (
+                        <button
+                          className="co-icon-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleTogglePin(plan);
+                          }}
+                          disabled={isActionLoading}
+                          aria-pressed={plan.pinned}
+                          title={plan.pinned ? "إلغاء التثبيت" : "تثبيت في البداية"}
+                          aria-label={`تثبيت ${plan.name} في البداية`}
+                          style={plan.pinned ? { color: "var(--primary-on-tint)" } : undefined}
+                        >
+                          <Icon name="push_pin" style={plan.pinned ? { fill: "currentColor" } : undefined} />
+                        </button>
+                      ) : (
+                        plan.pinned && (
+                          <Icon name="push_pin" title="مثبّت" style={{ color: "var(--primary-on-tint)", fill: "currentColor" }} />
+                        )
+                      )}
                     </div>
 
                     <div className="co-chips">
@@ -436,8 +483,8 @@ export default function DietLibraryClient({
                             setCopyChoiceId("");
                             setShowCopyModal(plan.key);
                           }}
-                          title="نسخ إلى مشترك"
-                          aria-label={`نسخ ${plan.name} إلى مشترك`}
+                          title={plan.ownerId ? "نسخ إلى مشترك" : "تعيين لمشترك"}
+                          aria-label={plan.ownerId ? `نسخ ${plan.name} إلى مشترك` : `تعيين ${plan.name} لمشترك`}
                         >
                           <Icon name="person_add" />
                         </button>
@@ -569,7 +616,7 @@ export default function DietLibraryClient({
                   }}
                 >
                   <Icon name="person_add" style={{ fontSize: 18 }} />
-                  <span>نسخ إلى مشترك</span>
+                  <span>{selectedPlan.ownerId ? "نسخ إلى مشترك" : "تعيين لمشترك"}</span>
                 </button>
                 <Link
                   href={editHref(selectedPlan)}
@@ -618,8 +665,8 @@ export default function DietLibraryClient({
                     </>
                   ) : (
                     <>
-                      <strong>نظام عام</strong> — لا يخصّ مشتركاً بعينه. انسخه لمن تشاء، ولكل مشترك
-                      نسخته الخاصة.
+                      <strong>نظام عام</strong> — لا يخصّ مشتركاً بعينه. عند تعيينه يصبح خاصاً
+                      بالمشترك، فانسخه أولاً إن أردت الاحتفاظ به.
                     </>
                   )}
                 </p>
@@ -832,7 +879,7 @@ export default function DietLibraryClient({
             setSelectedTraineeId("");
             setCopyChoiceId("");
           }}
-          title="نسخ النظام الغذائي إلى مشترك"
+          title={copySource.ownerId ? "نسخ النظام الغذائي إلى مشترك" : "تعيين النظام الغذائي لمشترك"}
           icon="person_add"
           maxWidth={500}
         >
@@ -865,7 +912,7 @@ export default function DietLibraryClient({
                     fontWeight: 500,
                   }}
                 >
-                  ما الذي تنسخه؟
+                  {copySource.ownerId ? "ما الذي تنسخه؟" : "ما الذي تعيّنه؟"}
                 </label>
                 <p
                   style={{
@@ -875,7 +922,7 @@ export default function DietLibraryClient({
                     lineHeight: 1.7,
                   }}
                 >
-                  نسخ كل الخيارات يحتاج خانة فارغة لكل خيار. فإن لم تكن لدى المشترك خانات كافية،
+                  {copySource.ownerId ? "نسخ" : "تعيين"} كل الخيارات يحتاج خانة فارغة لكل خيار. فإن لم تكن لدى المشترك خانات كافية،
                   اختر خياراً واحداً يُنسخ وحده.
                 </p>
                 <CustomSelect
@@ -906,7 +953,7 @@ export default function DietLibraryClient({
                 fontWeight: 500,
               }}
             >
-              اختر المشترك الذي ترغب في نسخ النظام له:
+              اختر المشترك الذي ترغب في {copySource.ownerId ? "نسخ" : "تعيين"} النظام له:
             </label>
             {/* Said here because it is the difference between "I edited Ahmad's
                 diet" and "I edited everyone's" — the same warning the course
@@ -920,10 +967,21 @@ export default function DietLibraryClient({
                 lineHeight: 1.7,
               }}
             >
-              سيحصل المشترك على{" "}
-              <strong style={{ color: "var(--admin-on-surface)" }}>نسخة خاصة به</strong>، فأي تعديل
-              عليها لاحقاً يخصّه وحده ولا يمسّ النظام الأصلي ولا صاحبه. واختيار صاحب النظام نفسه يضع
-              النسخة في خانته الفارغة.
+              {copySource.ownerId ? (
+                <>
+                  سيحصل المشترك على{" "}
+                  <strong style={{ color: "var(--admin-on-surface)" }}>نسخة خاصة به</strong>، فأي تعديل
+                  عليها لاحقاً يخصّه وحده ولا يمسّ النظام الأصلي ولا صاحبه. واختيار صاحب النظام نفسه يضع
+                  النسخة في خانته الفارغة.
+                </>
+              ) : (
+                <>
+                  يصبح هذا النظام{" "}
+                  <strong style={{ color: "var(--admin-on-surface)" }}>هو نفسه خاصاً بالمشترك</strong> دون
+                  إنشاء نسخة ثانية — انسخه قبل التعيين إن أردت الاحتفاظ به. أما تعيين خيار واحد من عدة
+                  خيارات، أو نظام أنشأه مشرف، فينسخه للمشترك ويبقى الأصل كما هو.
+                </>
+              )}
             </p>
             <div style={{ marginBottom: 24 }}>
               {/* The one list in the panel as long as the subscriber roll, and
@@ -963,7 +1021,9 @@ export default function DietLibraryClient({
                 className="crm-btn-primary"
                 style={{ opacity: isActionLoading || !selectedTraineeId ? 0.6 : 1 }}
               >
-                {isActionLoading ? "جاري النسخ..." : "نسخ النظام"}
+                {copySource.ownerId
+                  ? isActionLoading ? "جاري النسخ..." : "نسخ النظام"
+                  : isActionLoading ? "جاري التعيين..." : "تعيين النظام"}
               </button>
             </div>
           </div>

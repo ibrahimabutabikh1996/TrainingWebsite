@@ -49,6 +49,7 @@ export default async function DietLibraryPage() {
         meals_data: true,
         created_at: true,
         updated_at: true,
+        pinned_at: true,
         created_by: true,
         created_by_name: true,
         profiles: { select: { id: true, username: true, data: true } },
@@ -68,11 +69,10 @@ export default async function DietLibraryPage() {
        insertion order, so the ordering of the query above survives the fold. */
     const byGroup = new Map<string, LibraryPlan>();
 
-    /* A template's name is a property of the group, so it is collected beside
-       the fold rather than read off whichever row arrived first. Empty for a
-       prescribed card, which has no template, and for a template saved before
-       `group_name` existed — both are named by their first choice below,
-       exactly as every card was. */
+    /* A diet's name is a property of the card, so it is collected beside the
+       fold rather than read off whichever row arrived first. Empty for a diet
+       saved before `group_name` was kept on it, which is named by its first
+       choice below. */
     const groupNames = new Map<string, string>();
 
     for (const row of rows) {
@@ -94,7 +94,9 @@ export default async function DietLibraryPage() {
          before the column existed. */
       const groupKey = owner ? owner.id : row.group_id ?? "";
 
-      if (!owner && groupKey && row.group_name) {
+      /* A trainee's two choices may come from two named diets: the first slot's
+         name wins. */
+      if (groupKey && row.group_name && (row.position === 1 || !groupNames.has(groupKey))) {
         groupNames.set(groupKey, row.group_name);
       }
 
@@ -110,16 +112,16 @@ export default async function DietLibraryPage() {
         if (existing) {
           existing.choices.push(choice);
           /* The card is dated by the newest thing in it, and named by the
-             template — falling back to the first choice for a card that has no
-             template name: a prescribed plan, or one saved before templates
-             carried a name of their own. The rows arrive newest-first, so only
-             a lower position may rename it through that fallback. */
+             diet — falling back to the first choice for one saved without a
+             name of its own. The rows arrive newest-first, so only a lower
+             position may rename it through that fallback. */
           if (row.updated_at.toISOString() > existing.updated_at) {
             existing.updated_at = row.updated_at.toISOString();
           }
           existing.choices.sort((a, b) => a.position - b.position);
           existing.name = groupNames.get(groupKey) || existing.choices[0].name;
           existing.madeBy ??= madeBy;
+          existing.pinned ||= row.pinned_at !== null;
           continue;
         }
       }
@@ -130,6 +132,7 @@ export default async function DietLibraryPage() {
         choices: [choice],
         created_at: row.created_at.toISOString(),
         updated_at: row.updated_at.toISOString(),
+        pinned: row.pinned_at !== null,
         /* Empty strings rather than nulls, so the client has one shape to
            render and `ownerId` stays the thing every link is built from. A
            general template is exactly the card where they are empty. */

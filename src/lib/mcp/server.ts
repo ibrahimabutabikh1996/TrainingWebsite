@@ -305,7 +305,7 @@ function programmeTools(server: McpServer) {
     {
       title: "تعيين كورس لمشترك",
       description:
-        "Gives a subscriber their own copy of a course. It replaces their current course and closes their open training cycle. Confirm with the user first.",
+        "Gives a subscriber a course of their own. A course never assigned to anyone becomes theirs and stops being a free template; one already used, or made by a staff member, is copied. Call duplicate_course first to keep the template. It replaces their current course and closes their open training cycle. Confirm with the user first.",
       inputSchema: z.object({ course_id: id("Course"), subscriber_id: id("Subscriber") }),
       annotations: CHANGE,
     },
@@ -389,7 +389,7 @@ function programmeTools(server: McpServer) {
     {
       title: "تعيين نظام غذائي لمشترك",
       description:
-        "Gives a subscriber their own copy of a diet plan, or of every choice in a template. Pass exactly one of diet_plan_id and template_id. Check the subscriber's allergies and injuries with get_subscriber first, then confirm with the user.",
+        "Gives a subscriber a diet plan, or every choice in a template. A whole general template becomes theirs and stops being a general template; another subscriber's plan, one choice out of several, or a template made by a staff member is copied. Pass exactly one of diet_plan_id and template_id. Check the subscriber's allergies and injuries with get_subscriber first, then confirm with the user.",
       inputSchema: z.object({
         subscriber_id: id("Subscriber"),
         diet_plan_id: id("Diet plan").optional(),

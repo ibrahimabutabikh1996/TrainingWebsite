@@ -93,6 +93,8 @@ export type Course = {
   created_at: Date | string;
   /** Last save from the builder; the library sorts by it. */
   updated_at?: Date | string;
+  /** Pinned to the top of the library. */
+  pinned?: boolean;
   description?: string;
   trainee_id?: string;
   /* Persisted as jsonb, so treat it as unstructured on read and narrow with
