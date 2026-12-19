@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import type { DietPlan, Meal, MealItem } from "@/types/diet";
+import { optimizedSrc } from "@/lib/imageOptim";
 
 /* The fixed last page of every diet PDF: the same notes for every trainee, so
    they live here rather than in the database. Changing one is an edit to this
@@ -8,6 +9,8 @@ import type { DietPlan, Meal, MealItem } from "@/types/diet";
 const CLOSING_NOTES = [
   {
     title: "ملاحظات مهمة",
+    accent: "#c2700a",
+    icon: "!",
     items: [
       "التمن يجب أن يكون بزل وقليل الزيت (والزيت هو زيت الزيتون) وأن يكون أبيض او اصفر وإذا تم استخدام نوع تمن اخر (احمر، اخضر) أو كان يحتوي على زيت كثير، يجب تقليل الوزن المكتوب بواقع 25 غرامًا.",
       "يمكن طهي الدجاج، اللحم أو السمك بالبهارات المناسبة لكم دون استخدام زيت الطبخ وإذا تم قلي الطعام، يجب استخدام بخاخ الزيت أو القلاية الهوائية.",
@@ -23,6 +26,8 @@ const CLOSING_NOTES = [
   },
   {
     title: "تعليمات الوجبة المفتوحة",
+    accent: "#15803d",
+    icon: <svg viewBox="0 0 24 24" width="5mm" height="5mm" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-10.5" /></svg>,
     items: [
       "الوجبة المفتوحة تكون كل جمعة.",
       "تتكون من وجبة واحدة فقط، إما من أكلة مفضلة أو نوع من الحلويات.",
@@ -36,11 +41,18 @@ const CLOSING_NOTES = [
    is full size; each later one is tighter. The page measures itself once the
    fonts load and moves an overflowing plan down one level at a time. */
 const FIT_LEVELS = [
-  { rowHeight: "9.5mm", fontSize: "4.0mm", titleFontSize: "4.5mm", cellPadY: "1mm",   headerMarginBottom: "12px", stripPadding: "12px 20px", stripFontSize: "1.25rem", tableMarginTop: "4mm" },
-  { rowHeight: "7.8mm", fontSize: "3.5mm", titleFontSize: "3.9mm", cellPadY: "0.8mm", headerMarginBottom: "8px",  stripPadding: "8px 16px",  stripFontSize: "1.1rem",  tableMarginTop: "2.5mm" },
-  { rowHeight: "6.5mm", fontSize: "3.2mm", titleFontSize: "3.6mm", cellPadY: "0.5mm", headerMarginBottom: "6px",  stripPadding: "8px 16px",  stripFontSize: "1.05rem", tableMarginTop: "2mm" },
-  { rowHeight: "5.5mm", fontSize: "3.0mm", titleFontSize: "3.3mm", cellPadY: "0.3mm", headerMarginBottom: "4px",  stripPadding: "6px 14px",  stripFontSize: "1rem",    tableMarginTop: "1.5mm" },
+  { strip: "19.5mm", gap: "2.3mm", head: "10.8mm", row: "9mm",   note: "8.4mm", titleFont: "4.2mm", font: "3.7mm", smallFont: "3.2mm", badgeH: "6.5mm" },
+  { strip: "18mm",   gap: "1.9mm", head: "8.8mm",  row: "7.6mm", note: "7mm",   titleFont: "3.9mm", font: "3.5mm", smallFont: "3mm",   badgeH: "5.8mm" },
+  { strip: "16mm",   gap: "1.6mm", head: "7.4mm",  row: "6.3mm", note: "5.9mm", titleFont: "3.6mm", font: "3.2mm", smallFont: "2.8mm", badgeH: "5mm" },
+  { strip: "14mm",   gap: "1.2mm", head: "6.3mm",  row: "5.3mm", note: "5mm",   titleFont: "3.3mm", font: "3mm",   smallFont: "2.6mm", badgeH: "4.4mm" },
+  { strip: "12mm",   gap: "0.8mm", head: "5mm",    row: "4.2mm", note: "4mm",   titleFont: "3mm",   font: "2.7mm", smallFont: "2.4mm", badgeH: "3.9mm" },
 ];
+
+const BRAND_ACCENT = "#2563eb";
+const DIET_ACCENT = "#15803d";
+
+const mealCountText = (n: number) =>
+  n === 1 ? "وجبة واحدة باليوم" : n === 2 ? "وجبتين باليوم" : `${n} ${n <= 10 ? "وجبات" : "وجبة"} باليوم`;
 
 interface ExportDietClientProps {
   traineeName: string;
@@ -123,38 +135,59 @@ export default function ExportDietClient({
     }
   };
 
-  const renderHeader = () => (
-    <div className="pdf-header-info">
-      <div className="pdf-header-row">
-        <span>الاسم: <strong>{traineeName}</strong></span>
-        <span>تاريخ الاشتراك: <strong>{startDate}</strong></span>
+  /* Long values step down a size so the header cards keep their height. */
+  const renderHeader = (accent: string) => (
+    <>
+      <div className="pdf-head" style={{ "--accent": accent } as React.CSSProperties}>
+        <div className="pdf-name-card">
+          <div className="pdf-eyebrow"><span className="pdf-dot" />النظام الغذائي</div>
+          <div className="pdf-name" style={traineeName.length > 60 ? { fontSize: "3.6mm" } : traineeName.length > 30 ? { fontSize: "4.6mm" } : undefined}>{traineeName}</div>
+        </div>
+        <div className="pdf-logo-card">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={optimizedSrc("/images/logo/hLogo.png", 640)} alt="Ibrahim Abutabikh" />
+        </div>
       </div>
-      <div className="pdf-header-row">
-        <span>الوزن: <strong>{weight}</strong></span>
-        <span>الطول: <strong>{height}</strong></span>
-        <span>الهدف: <strong>{goal}</strong></span>
+      <div className="pdf-stats">
+        {[
+          ["تاريخ الاشتراك", startDate],
+          ["الوزن", weight],
+          ["الطول", height],
+          ["الهدف", goal],
+        ].map(([label, value]) => (
+          <div key={label} className="pdf-stat">
+            <div className="pdf-stat-label">{label}</div>
+            <div className="pdf-stat-value" style={value.length > 34 ? { fontSize: "2.6mm" } : value.length > 18 ? { fontSize: "3.1mm" } : undefined}>{value}</div>
+          </div>
+        ))}
       </div>
-    </div>
+    </>
   );
 
-  const renderFooter = () => (
-    <>
-      <div className="pdf-footer-phone" dir="ltr">07877511605</div>
-      <div className="pdf-footer-insta" dir="ltr">ibrahim abutabikh</div>
-    </>
+  const renderFooter = (pageNumber: number) => (
+    <div className="pdf-footer">
+      <div className="pdf-footer-item" dir="ltr">
+        <svg viewBox="0 0 24 24" width="4mm" height="4mm" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.3 6.7h.01" /></svg>
+        ibrahim abutabikh
+      </div>
+      <div className="pdf-footer-page">صفحة {pageNumber}</div>
+      <div className="pdf-footer-item" dir="ltr">
+        <svg viewBox="0 0 24 24" width="4mm" height="4mm" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 15.5v2.6a1.9 1.9 0 0 1-2.1 1.9A16.5 16.5 0 0 1 4 6.1 1.9 1.9 0 0 1 5.9 4h2.6a1.5 1.5 0 0 1 1.5 1.3c.1.9.3 1.7.6 2.5a1.5 1.5 0 0 1-.3 1.6l-1.1 1.1a12 12 0 0 0 4.5 4.5l1.1-1.1a1.5 1.5 0 0 1 1.6-.3c.8.3 1.6.5 2.5.6a1.5 1.5 0 0 1 1.1 1.3z" /></svg>
+        07877511605
+      </div>
+    </div>
   );
 
   return (
     <div id="pdf-export-root" className="pdf-export-wrapper" style={{ direction: "rtl", fontFamily: "'Cairo', sans-serif", background: "#f1f4f8", minHeight: "100vh", padding: "24px 16px", color: "#000" }}>
       <style dangerouslySetInnerHTML={{ __html: `
-        @font-face {
-          font-family: 'Cairo';
-          font-style: normal;
-          font-weight: 200 1000;
-          font-display: swap;
-          src: url('/fonts/Cairo-Variable.woff2') format('woff2-variations'),
-               url('/fonts/Cairo-Variable.woff2') format('woff2');
-        }
+        /* One file per weight, not the variable font: Chrome writes a variable
+           font into the PDF as drawings, which made the file three times the size. */
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/Cairo-400.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/Cairo-500.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/Cairo-600.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/Cairo-700.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 800; font-display: swap; src: url('/fonts/Cairo-800.woff2') format('woff2'); }
 
         * {
           box-sizing: border-box;
@@ -174,105 +207,344 @@ export default function ExportDietClient({
           height: 297mm;
           margin: 0 auto;
           overflow: hidden;
-          background-color: #F0F0F0;
-          background-image: url('/templates/workout_template.jpg');
-          background-repeat: no-repeat;
-          background-position: center;
+          background-color: #f3f6fb;
+          /* The three corner glows as a 16 KB picture. As CSS gradients with
+             transparency, a PDF viewer redraws them on every scroll and zoom. */
+          background-image: url('/images/pdf-background.jpg');
           background-size: 100% 100%;
-          padding: 34mm 8mm 19mm 8mm;
+          /* The content ends 1.6mm above the footer rule. */
+          padding: 9mm 10mm 17mm 10mm;
           display: flex;
           flex-direction: column;
+          color: #0f172a;
+          line-height: 1.3;
           box-shadow: 0 8px 30px rgba(0,0,0,0.08);
         }
 
-        .pdf-header-info {
-          position: absolute;
-          top: 4mm;
-          left: 58mm;
-          right: 8mm;
-          height: 23mm;
+        /* Coloured edges are a second background under a transparent border, not
+           a mask: Chrome turns a masked layer into an image on every page. Their
+           colours are solid, since each transparent one slows the viewer. */
+        .pdf-head {
+          display: flex;
+          gap: 4.2mm;
+          height: 21.4mm;
+          flex-shrink: 0;
+        }
+
+        .pdf-name-card {
+          flex: 1 1 0;
+          min-width: 0;
           display: flex;
           flex-direction: column;
           justify-content: center;
-          align-items: flex-start;
-          gap: 2mm;
-          font-size: 3.5mm;
-          line-height: 1.25;
-          font-weight: 700;
-          color: #111827;
+          gap: 1.4mm;
+          padding: 1mm 5mm 0;
+          border: 0.28mm solid transparent;
+          border-radius: 4.2mm;
+          background:
+            linear-gradient(#fff, #fff) padding-box,
+            linear-gradient(215deg, var(--accent), #b5c9f6 30%, #e1e4ea 60%) border-box;
         }
 
-        .pdf-header-row {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 2mm 7mm;
-        }
-
-        .pdf-header-info strong {
-          color: #0f172a;
-        }
-
-        .pdf-footer-phone,
-        .pdf-footer-insta {
-          position: absolute;
-          top: 284.6mm;
-          height: 8.9mm;
+        .pdf-eyebrow {
           display: flex;
           align-items: center;
-          font-size: 3.5mm;
-          font-weight: 800;
-          color: #0f172a;
+          gap: 1.5mm;
+          font-size: 2.9mm;
+          font-weight: 600;
+          color: #2563eb;
         }
 
-        .pdf-footer-phone {
-          left: 17mm;
+        .pdf-dot {
+          width: 1.6mm;
+          height: 1.6mm;
+          border-radius: 50%;
+          background: #2563eb;
+          flex-shrink: 0;
         }
 
-        .pdf-footer-insta {
-          right: 17mm;
-        }
-
-        .table-grid {
-          width: 100%;
-          border-collapse: collapse;
-          table-layout: fixed;
-          margin-top: 4mm;
-          text-align: center;
-          border-top: 0.45mm solid #0F4E79;
-        }
-
-        .table-grid th,
-        .table-grid td {
-          background: transparent;
-          border: none;
-          border-bottom: 0.3mm solid #0F4E79;
-          padding: var(--cell-pad-y, 1mm) 1.5mm;
-          vertical-align: middle;
-        }
-
-        .table-grid th {
-          background: #D4E5E6;
-          color: #0F4E79;
-          font-weight: 800;
-          font-size: 4.1mm;
-          white-space: nowrap;
-        }
-
-        .table-grid td {
-          color: #1a1a1a;
+        .pdf-name {
+          font-size: 6.4mm;
           font-weight: 700;
-          font-size: 4mm;
+          line-height: 1.35;
+        }
+
+        .pdf-logo-card {
+          width: 62mm;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 4.2mm;
+          background: #fff;
+        }
+
+        .pdf-logo-card img {
+          display: block;
+          width: 53.5mm;
+          height: auto;
+        }
+
+        .pdf-stats {
+          display: flex;
+          gap: 2.6mm;
+          height: 15.7mm;
+          margin-top: 2.9mm;
+          flex-shrink: 0;
+        }
+
+        .pdf-stat {
+          flex: 1 1 0;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 0.5mm;
+          padding: 0 3.5mm;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 3.2mm;
+          background: #fff;
+        }
+
+        .pdf-stat-label {
+          font-size: 2.9mm;
+          font-weight: 500;
+          color: #64748b;
+        }
+
+        .pdf-stat-value {
+          font-size: 3.9mm;
+          font-weight: 700;
           line-height: 1.3;
         }
-        
-        .meal-title-row td {
-          background: rgba(15, 78, 121, 0.05);
-          text-align: right;
-          padding-right: 4mm;
-          color: #0F4E79;
-          font-weight: 800;
-          font-size: 4.5mm;
-          border-bottom: 0.5mm solid #0F4E79;
+
+        .pdf-strip {
+          display: flex;
+          align-items: center;
+          gap: 3.4mm;
+          min-height: 19.5mm;
+          margin-top: 5.1mm;
+          padding: 0.8mm 4.5mm;
+          flex-shrink: 0;
+          border: 0.28mm solid transparent;
+          border-radius: 4.2mm;
+          background:
+            linear-gradient(#fff, #fff) padding-box,
+            linear-gradient(215deg, var(--accent), color-mix(in srgb, var(--accent) 30%, #f3f6fb) 40%, #e1e4ea 75%) border-box;
+          position: relative;
+          isolation: isolate;
+        }
+
+        /* The tint is its own layer: stacked on the edge's gradient, Chrome
+           stores the two as one large image on every page. */
+        .pdf-strip::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          border-radius: 3.9mm;
+          background: linear-gradient(to left, color-mix(in srgb, var(--accent) 20%, #fff), color-mix(in srgb, var(--accent) 4%, #fff));
+        }
+
+        .pdf-strip-badge {
+          width: 10.1mm;
+          height: 10.1mm;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 3.2mm;
+          background: color-mix(in srgb, var(--accent) 22%, transparent);
+          color: var(--accent);
+          font-size: 5mm;
+          font-weight: 700;
+          line-height: 1;
+        }
+
+        .pdf-strip-title {
+          font-size: 5.2mm;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+
+        .pdf-strip-sub {
+          margin-top: 0.8mm;
+          font-size: 3mm;
+          font-weight: 500;
+          color: #64748b;
+        }
+
+        .pdf-panel {
+          margin-top: 3.5mm;
+          /* Never shrinks: a clipped panel would hide its own overflow. */
+          flex: 1 0 auto;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 4.2mm;
+          background: #fff;
+        }
+
+        .pdf-footer {
+          position: absolute;
+          top: 281.6mm;
+          left: 10mm;
+          right: 10mm;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 3.2mm;
+          font-weight: 500;
+          color: #334155;
+        }
+
+        .pdf-footer::before {
+          content: "";
+          flex: 0 0 100%;
+          height: 0.7mm;
+          margin-bottom: 3.3mm;
+          background: linear-gradient(to left, #2563eb, #d4e0f9 45%, #f3f6fb);
+        }
+
+        .pdf-footer-item {
+          display: flex;
+          align-items: center;
+          gap: 2mm;
+        }
+
+        .pdf-footer-page {
+          font-size: 2.9mm;
+          color: #64748b;
+        }
+
+        .pdf-meals {
+          flex: 1 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: var(--meal-gap);
+          margin-top: 3.5mm;
+        }
+
+        .pdf-meals .pdf-panel {
+          margin-top: 0;
+        }
+
+        .pdf-meal-head,
+        .pdf-meal-row,
+        .pdf-meal-note {
+          display: flex;
+          align-items: center;
+          padding: 0 4.5mm;
+          flex-shrink: 0;
+        }
+
+        .pdf-meal-head {
+          min-height: var(--head-h);
+          gap: 2.6mm;
+          background: rgba(15, 23, 42, 0.04);
+          border-bottom: 0.28mm solid rgba(37, 99, 235, 0.35);
+          font-size: var(--title-font);
+          font-weight: 700;
+        }
+
+        .pdf-meal-head .pdf-dot {
+          width: 2mm;
+          height: 2mm;
+        }
+
+        .pdf-meal-time {
+          margin-inline-start: auto;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          height: var(--badge-h);
+          padding: 0 3.2mm;
+          border-radius: 99mm;
+          background: rgba(37, 99, 235, 0.14);
+          color: #2563eb;
+          font-size: calc(var(--small-font) * 0.94);
+          font-weight: 600;
+        }
+
+        .pdf-meal-row {
+          flex-grow: 1;
+          min-height: var(--row-h);
+          font-size: var(--font);
+          font-weight: 600;
+          border-bottom: 0.28mm solid rgba(15, 23, 42, 0.1);
+        }
+
+        .pdf-meal-num {
+          width: 5.1mm;
+          margin-inline-end: 2.9mm;
+          flex-shrink: 0;
+          text-align: center;
+          font-size: var(--small-font);
+          font-weight: 500;
+          color: #64748b;
+        }
+
+        .pdf-meal-amount {
+          margin-inline-start: auto;
+          padding-inline-start: 5mm;
+          max-width: 60%;
+          text-align: left;
+          font-weight: 700;
+          color: #1d4ed8;
+        }
+
+        .pdf-meal-note {
+          min-height: var(--note-h);
+          gap: 2mm;
+          background: rgba(217, 119, 6, 0.09);
+          border-bottom: 0.28mm solid rgba(15, 23, 42, 0.1);
+          font-size: var(--small-font);
+          font-weight: 500;
+          color: #334155;
+        }
+
+        .pdf-meal-note::before {
+          content: "";
+          width: 0.8mm;
+          height: 1.15em;
+          flex-shrink: 0;
+          border-radius: 0.4mm;
+          background: #d97706;
+        }
+
+        .pdf-panel > :last-child {
+          border-bottom: none;
+        }
+
+        .pdf-rule-row {
+          flex: 1 0 auto;
+          display: flex;
+          align-items: center;
+          gap: 3.5mm;
+          padding: 1mm 4.5mm;
+          border-bottom: 0.28mm solid rgba(15, 23, 42, 0.1);
+          font-size: 3.7mm;
+          font-weight: 500;
+          line-height: 1.6;
+          color: #334155;
+        }
+
+        .pdf-rule-num {
+          width: 6.9mm;
+          height: 6.9mm;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 2.1mm;
+          background: color-mix(in srgb, var(--accent) 16%, transparent);
+          color: var(--accent);
+          font-size: 3.5mm;
+          font-weight: 700;
+          line-height: 1;
         }
 
         /* Fit the fixed 210mm sheet to a phone screen — see the fuller note in
@@ -362,122 +634,105 @@ export default function ExportDietClient({
       <div id="pdf-content-area" ref={contentRef} data-fit-done={fitDone ? "" : undefined} style={{ maxWidth: "960px", margin: "0 auto" }}>
         {dietPlans.length === 0 ? (
           <div className="pdf-page-card">
-            {renderHeader()}
+            {renderHeader(BRAND_ACCENT)}
             <div style={{ textAlign: "center", padding: "60px", color: "#64748b", fontSize: "1.3rem", fontWeight: 700, flex: "1 0 auto" }}>
               لا توجد بيانات نظام غذائي لعرضها في هذا الجدول.
             </div>
-            {renderFooter()}
+            {renderFooter(1)}
           </div>
         ) : (
           dietPlans.map((plan: DietPlan, planIdx: number) => {
             const planTitle = plan.name || `النظام الغذائي ${planIdx + 1}`;
             const meals = Array.isArray(plan.meals) ? plan.meals : [];
 
-            const { rowHeight, fontSize, titleFontSize, cellPadY, headerMarginBottom, stripPadding, stripFontSize, tableMarginTop } = FIT_LEVELS[fitLevels[planIdx] ?? 0];
+            const fit = FIT_LEVELS[fitLevels[planIdx] ?? 0];
+            const sizes = {
+              "--accent": DIET_ACCENT,
+              "--meal-gap": fit.gap,
+              "--head-h": fit.head,
+              "--row-h": fit.row,
+              "--note-h": fit.note,
+              "--title-font": fit.titleFont,
+              "--font": fit.font,
+              "--small-font": fit.smallFont,
+              "--badge-h": fit.badgeH,
+            } as React.CSSProperties;
 
             return (
-              <React.Fragment key={planIdx}>
-                <div className="pdf-page-card" data-plan-idx={planIdx}>
-                  {renderHeader()}
-                  <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", paddingBottom: "0" }}>
-                    
-                    <div className="day-header-strip" style={{ backgroundColor: "hsla(173, 26%, 26%, 1)", backgroundImage: "linear-gradient(90deg, hsla(173, 26%, 26%, 1) 0%, hsla(173, 52%, 33%, 1) 50%, hsla(173, 74%, 41%, 1) 100%)", padding: stripPadding, borderRadius: "6px", borderLeft: "6px solid #0F4E79", borderRight: "6px solid #0F4E79", display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginBottom: headerMarginBottom, borderTop: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", flexShrink: 0 }}>
-                      <div style={{ fontSize: stripFontSize, fontWeight: 800, color: "#fff" }}>
-                        {planTitle}
-                      </div>
-                    </div>
+              <div key={planIdx} className="pdf-page-card" data-plan-idx={planIdx} style={sizes}>
+                {renderHeader(DIET_ACCENT)}
 
-                    <table className="table-grid" style={{ marginTop: tableMarginTop, flex: "1 1 auto", "--cell-pad-y": cellPadY } as React.CSSProperties}>
-                      <thead>
-                        <tr style={{ height: "11mm" }}>
-                          <th style={{ width: "10%", padding: "2mm 1mm" }}>ت</th>
-                          <th style={{ textAlign: "right", padding: "2mm 1.5mm", width: "40%" }}>اسم الصنف</th>
-                          <th style={{ textAlign: "right", width: "50%", padding: "2mm 1mm" }}>الكمية</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {meals.length === 0 ? (
-                          <tr>
-                            <td colSpan={3} style={{ padding: "28px", color: "#64748b", fontWeight: 600 }}>
-                              لا توجد وجبات مسجلة في هذا النظام
-                            </td>
-                          </tr>
-                        ) : (
-                          meals.map((meal: Meal) => (
-                            <React.Fragment key={meal.id}>
-                              <tr className="meal-title-row" style={{ height: rowHeight }}>
-                                <td colSpan={3} style={{ fontSize: titleFontSize }}>
-                                  {meal.name} {meal.time ? `(${meal.time})` : ""}
-                                </td>
-                              </tr>
-                              {meal.startNote && (
-                                <tr style={{ height: rowHeight, backgroundColor: "#fafafa" }}>
-                                  <td colSpan={3} style={{ textAlign: "right", paddingRight: "4mm", color: "#555", fontSize: fontSize }}>
-                                    {meal.startNote}
-                                  </td>
-                                </tr>
-                              )}
-                              {meal.items.map((item: MealItem, itemIdx: number) => {
-                                const baseGrams = 100;
-                                const displayWeight = item.weight != null ? Math.round(item.weight * 10) / 10 : Math.round(item.qty * baseGrams * 10) / 10;
-                                const unit = item.unit || "غرام";
-                                const amountText = item.amount !== undefined
-                                  ? item.amount
-                                  : unit === "غرام" || unit === "مل" || unit === "لتر" || unit === "كغم"
-                                  ? `${displayWeight} ${unit}`
-                                  : `${item.qty} ${unit} ${item.serving_size ? `(${item.serving_size})` : ""}`;
-
-                                return (
-                                  <tr key={item.id} style={{ height: rowHeight }}>
-                                    <td style={{ fontSize: fontSize }}>{itemIdx + 1}</td>
-                                    <td style={{ textAlign: "right", fontSize: fontSize }}>{item.name}</td>
-                                    <td style={{ textAlign: "right", fontWeight: 800, color: "#0F4E79", fontSize: fontSize, direction: item.amount !== undefined ? "rtl" : "ltr" }}>{amountText}</td>
-                                  </tr>
-                                );
-                              })}
-                              {meal.note && (
-                                <tr style={{ height: rowHeight, backgroundColor: "#fafafa" }}>
-                                  <td colSpan={3} style={{ textAlign: "right", paddingRight: "4mm", color: "#555", fontSize: fontSize }}>
-                                    {meal.note}
-                                  </td>
-                                </tr>
-                              )}
-                            </React.Fragment>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                <div className="pdf-strip" style={{ minHeight: fit.strip }}>
+                  <div className="pdf-strip-badge">{planIdx + 1}</div>
+                  <div>
+                    <div className="pdf-strip-title">{planTitle}</div>
+                    {meals.length > 0 && <div className="pdf-strip-sub">{mealCountText(meals.length)}</div>}
                   </div>
-                  {renderFooter()}
                 </div>
-              </React.Fragment>
+
+                <div className="pdf-meals">
+                  {meals.length === 0 ? (
+                    <div className="pdf-panel" style={{ flexGrow: 0, padding: "28px", textAlign: "center", color: "#64748b", fontSize: "4mm", fontWeight: 600 }}>
+                      لا توجد وجبات مسجلة في هذا النظام
+                    </div>
+                  ) : (
+                    meals.map((meal: Meal) => (
+                      <div key={meal.id} className="pdf-panel">
+                        <div className="pdf-meal-head">
+                          <span className="pdf-dot" />
+                          {meal.name}
+                          {meal.time && <span className="pdf-meal-time">{meal.time}</span>}
+                        </div>
+                        {meal.startNote && <div className="pdf-meal-note">{meal.startNote}</div>}
+                        {meal.items.map((item: MealItem, itemIdx: number) => {
+                          const baseGrams = 100;
+                          const displayWeight = item.weight != null ? Math.round(item.weight * 10) / 10 : Math.round(item.qty * baseGrams * 10) / 10;
+                          const unit = item.unit || "غرام";
+                          const amountText = item.amount !== undefined
+                            ? item.amount
+                            : unit === "غرام" || unit === "مل" || unit === "لتر" || unit === "كغم"
+                            ? `${displayWeight} ${unit}`
+                            : `${item.qty} ${unit} ${item.serving_size ? `(${item.serving_size})` : ""}`;
+
+                          return (
+                            <div key={item.id} className="pdf-meal-row">
+                              <span className="pdf-meal-num">{itemIdx + 1}</span>
+                              <span>{item.name}</span>
+                              <span className="pdf-meal-amount">{amountText}</span>
+                            </div>
+                          );
+                        })}
+                        {meal.note && <div className="pdf-meal-note">{meal.note}</div>}
+                      </div>
+                    ))
+                  )}
+                </div>
+                {renderFooter(planIdx + 1)}
+              </div>
             );
           })
         )}
 
         {/* Fixed closing page, printed after the plans — and on its own when there are none */}
         <div className="pdf-page-card">
-          {renderHeader()}
-          <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", gap: "4mm" }}>
-            {CLOSING_NOTES.map((section, sIdx) => (
-              <div key={sIdx} style={{ flex: `${section.items.length} 1 0`, display: "flex", flexDirection: "column" }}>
-                <div className="day-header-strip" style={{ backgroundColor: "hsla(173, 26%, 26%, 1)", backgroundImage: "linear-gradient(90deg, hsla(173, 26%, 26%, 1) 0%, hsla(173, 52%, 33%, 1) 50%, hsla(173, 74%, 41%, 1) 100%)", padding: "12px 20px", borderRadius: "6px", borderLeft: "6px solid #0F4E79", borderRight: "6px solid #0F4E79", display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", borderTop: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", flexShrink: 0 }}>
-                  <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "#fff" }}>
-                    {section.title}
-                  </div>
-                </div>
-                <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", marginTop: "4mm", borderTop: "0.45mm solid #0F4E79" }}>
-                  {section.items.map((text, iIdx) => (
-                    <div key={iIdx} style={{ flex: "1 1 auto", display: "flex", alignItems: "center", gap: "3mm", padding: "1.5mm 2mm", borderBottom: "0.3mm solid #0F4E79" }}>
-                      <span style={{ flexShrink: 0, width: "7mm", textAlign: "center", fontSize: "4.2mm", fontWeight: 800, color: "#0F4E79" }}>{iIdx + 1}</span>
-                      <span style={{ fontSize: "4mm", fontWeight: 700, lineHeight: 1.6, color: "#1a1a1a" }}>{text}</span>
-                    </div>
-                  ))}
-                </div>
+          {renderHeader(BRAND_ACCENT)}
+          {CLOSING_NOTES.map((section, sIdx) => (
+            <div key={sIdx} style={{ flex: `${section.items.length} 0 auto`, display: "flex", flexDirection: "column", "--accent": section.accent } as React.CSSProperties}>
+              <div className="pdf-strip" style={{ minHeight: "17mm", marginTop: sIdx === 0 ? undefined : "4.2mm" }}>
+                <div className="pdf-strip-badge">{section.icon}</div>
+                <div className="pdf-strip-title">{section.title}</div>
               </div>
-            ))}
-          </div>
-          {renderFooter()}
+              <div className="pdf-panel">
+                {section.items.map((text, iIdx) => (
+                  <div key={iIdx} className="pdf-rule-row">
+                    <span className="pdf-rule-num">{iIdx + 1}</span>
+                    <span>{text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          {renderFooter(Math.max(1, dietPlans.length) + 1)}
         </div>
       </div>
     </div>

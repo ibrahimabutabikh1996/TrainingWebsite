@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { isCustomExercise, isSupersetExercise, type Day, type DayExercise } from "@/types/admin";
+import { optimizedSrc } from "@/lib/imageOptim";
 
 /* `reps` is stored as an array, a bare string, or a number depending on which
    version of the builder wrote the row — so it is read through this rather than
@@ -11,49 +12,27 @@ function asReps(reps: DayExercise["reps"]): string[] {
   return [String(reps)];
 }
 
-/* One colour per target muscle, so a day's muscles read as separate circles
-   instead of one run of text. The colour is picked from the sum of the name's
-   characters, not from its position in the list, so a muscle keeps the same
-   colour on every day and every page — and a muscle the coach typed by hand
-   gets one too. Each is a pale fill with its own darker ink of the same hue:
-   pale enough to sit quietly, and white text would be unreadable on it. */
-const MUSCLE_CIRCLE_COLORS = [
-  { bg: "#FEE2E2", text: "#991B1B" },
-  { bg: "#CFFAFE", text: "#155E75" },
-  { bg: "#DCFCE7", text: "#166534" },
-  { bg: "#EDE9FE", text: "#5B21B6" },
-  { bg: "#FFEDD5", text: "#9A3412" },
-  { bg: "#FAE8FF", text: "#86198F" },
-  { bg: "#FEF3C7", text: "#92400E" },
-  { bg: "#ECFCCB", text: "#3F6212" },
-];
+/* One accent per training day: the site's own day colours, darkened enough to
+   read as text on white paper. Wraps after eight. */
+const DAY_ACCENTS = ["#b7791f", "#c2410c", "#047857", "#7e22ce", "#b91c1c", "#be185d", "#0f766e", "#6d28d9"];
+const BRAND_ACCENT = "#2563eb";
 
-function muscleCircleColors(names: string[]): { bg: string; text: string }[] {
-  const used = new Set<number>();
-  return names.map((name) => {
-    let sum = 0;
-    for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
-    let idx = sum % MUSCLE_CIRCLE_COLORS.length;
-    /* Two different names can sum onto the same slot — "صدر" and "بطن" do —
-       and two circles of one colour side by side is the thing this is meant to
-       avoid, so a taken slot steps to the next free one. Past eight muscles in
-       a single day the palette necessarily repeats. */
-    for (let step = 0; step < MUSCLE_CIRCLE_COLORS.length && used.has(idx); step++) {
-      idx = (idx + 1) % MUSCLE_CIRCLE_COLORS.length;
-    }
-    used.add(idx);
-    return MUSCLE_CIRCLE_COLORS[idx];
-  });
-}
+const exerciseCountText = (n: number) =>
+  n === 1 ? "تمرين واحد" : n === 2 ? "تمرينين" : `${n} ${n <= 10 ? "تمارين" : "تمرين"}`;
+
+/* `size` is any CSS length; the width follows it. */
+const PlayIcon = ({ size, color }: { size: string; color: string }) => (
+  <svg viewBox="0 0 10 12" style={{ height: size, width: `calc(${size} * 0.84)`, flexShrink: 0 }} aria-hidden="true"><path d="M1 1.2v9.6L9.2 6z" fill={color} stroke={color} strokeWidth="1" strokeLinejoin="round" /></svg>
+);
 
 /* The fixed first page of every workout PDF: the same four explainer videos
    for every trainee, so they live here rather than in the database. Changing
    one is an edit to this list. */
 const INTRO_VIDEOS = [
-  { title: "شرح الاحماء", url: "https://drive.google.com/file/d/1ZENcylyWlz1rETS_Vys3Bb-ifNMBGeJP/view?usp=drivesdk" },
-  { title: "شرح الفشل العضلي", url: "https://drive.google.com/file/d/1wiIjuUU470VdrkP_tHvhI9qy4OdujjyA/view?usp=drivesdk" },
-  { title: "شرح تسجيل أوزان التمرين", url: "https://drive.google.com/file/d/1jMq8bk2b4QSpUytwr5nK8kLdln0WQZOe/view?usp=drivesdk" },
-  { title: "شلون تقلل تشنج بداية التمرين", url: "https://drive.google.com/file/d/1aJYAxudl_3o2NHASI9aqZxxuLXb-bqSz/view?usp=drivesdk" },
+  { title: "شرح الاحماء", subtitle: "شلون تجهز جسمك قبل التمرين", url: "https://drive.google.com/file/d/1ZENcylyWlz1rETS_Vys3Bb-ifNMBGeJP/view?usp=drivesdk" },
+  { title: "شرح الفشل العضلي", subtitle: "متى توقف السيت ومتى تكمل", url: "https://drive.google.com/file/d/1wiIjuUU470VdrkP_tHvhI9qy4OdujjyA/view?usp=drivesdk" },
+  { title: "شرح تسجيل أوزان التمرين", subtitle: "طريقة تسجيل الأوزان داخل الموقع", url: "https://drive.google.com/file/d/1jMq8bk2b4QSpUytwr5nK8kLdln0WQZOe/view?usp=drivesdk" },
+  { title: "شلون تقلل تشنج بداية التمرين", subtitle: "نصائح لأول أسبوعين", url: "https://drive.google.com/file/d/1aJYAxudl_3o2NHASI9aqZxxuLXb-bqSz/view?usp=drivesdk" },
 ];
 
 interface ExportWorkoutClientProps {
@@ -173,33 +152,47 @@ export default function ExportWorkoutClient({
     ...days.flatMap((d) => (Array.isArray(d.exercises) ? d.exercises.flatMap((e) => (isSupersetExercise(e) ? e.items ?? [] : [e])).map((e) => e.sets ?? asReps(e.reps).length ?? 3) : [3]))
   );
 
-  {/* The logo, divider rules, watermark and contact icons are all baked into
-      workout_template.jpg, which is laid over the full A4 page. Only live text is
-      overlaid, positioned against measurements taken from that image:
-        logo         x  6.0-54.8mm   y   4.0-26.8mm
-        header rule                  y  29.7-30.1mm
-        footer rule                  y 282.0-282.4mm
-        phone icon   x  5.4-14.3mm   y 284.6-293.5mm
-        insta icon   x 195.7-204.6mm y 284.6-293.5mm */}
-  const renderHeader = () => (
-    <div className="pdf-header-info">
-      <div className="pdf-header-row">
-        <span>الاسم: <strong>{traineeName}</strong></span>
-        <span>تاريخ الاشتراك: <strong>{startDate}</strong></span>
+  /* Long values step down a size so the header cards keep their height. */
+  const renderHeader = (accent: string) => (
+    <>
+      <div className="pdf-head" style={{ "--accent": accent } as React.CSSProperties}>
+        <div className="pdf-name-card">
+          <div className="pdf-eyebrow"><span className="pdf-dot" />النظام التدريبي</div>
+          <div className="pdf-name" style={traineeName.length > 60 ? { fontSize: "3.6mm" } : traineeName.length > 30 ? { fontSize: "4.6mm" } : undefined}>{traineeName}</div>
+        </div>
+        <div className="pdf-logo-card">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={optimizedSrc("/images/logo/hLogo.png", 640)} alt="Ibrahim Abutabikh" />
+        </div>
       </div>
-      <div className="pdf-header-row">
-        <span>الوزن: <strong>{weight}</strong></span>
-        <span>الطول: <strong>{height}</strong></span>
-        <span>الهدف: <strong>{goal}</strong></span>
+      <div className="pdf-stats">
+        {[
+          ["تاريخ الاشتراك", startDate],
+          ["الوزن", weight],
+          ["الطول", height],
+          ["الهدف", goal],
+        ].map(([label, value]) => (
+          <div key={label} className="pdf-stat">
+            <div className="pdf-stat-label">{label}</div>
+            <div className="pdf-stat-value" style={value.length > 34 ? { fontSize: "2.6mm" } : value.length > 18 ? { fontSize: "3.1mm" } : undefined}>{value}</div>
+          </div>
+        ))}
       </div>
-    </div>
+    </>
   );
 
-  const renderFooter = () => (
-    <>
-      <div className="pdf-footer-phone" dir="ltr">07877511605</div>
-      <div className="pdf-footer-insta" dir="ltr">ibrahim abutabikh</div>
-    </>
+  const renderFooter = (pageNumber: number) => (
+    <div className="pdf-footer">
+      <div className="pdf-footer-item" dir="ltr">
+        <svg viewBox="0 0 24 24" width="4mm" height="4mm" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.3 6.7h.01" /></svg>
+        ibrahim abutabikh
+      </div>
+      <div className="pdf-footer-page">صفحة {pageNumber}</div>
+      <div className="pdf-footer-item" dir="ltr">
+        <svg viewBox="0 0 24 24" width="4mm" height="4mm" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 15.5v2.6a1.9 1.9 0 0 1-2.1 1.9A16.5 16.5 0 0 1 4 6.1 1.9 1.9 0 0 1 5.9 4h2.6a1.5 1.5 0 0 1 1.5 1.3c.1.9.3 1.7.6 2.5a1.5 1.5 0 0 1-.3 1.6l-1.1 1.1a12 12 0 0 0 4.5 4.5l1.1-1.1a1.5 1.5 0 0 1 1.6-.3c.8.3 1.6.5 2.5.6a1.5 1.5 0 0 1 1.1 1.3z" /></svg>
+        07877511605
+      </div>
+    </div>
   );
 
   return (
@@ -207,14 +200,13 @@ export default function ExportWorkoutClient({
       <style dangerouslySetInnerHTML={{ __html: `
         /* Self-hosted rather than Google Fonts CDN so the PDF-rendering browser
            (Puppeteer) never depends on an external network fetch succeeding in time. */
-        @font-face {
-          font-family: 'Cairo';
-          font-style: normal;
-          font-weight: 200 1000;
-          font-display: swap;
-          src: url('/fonts/Cairo-Variable.woff2') format('woff2-variations'),
-               url('/fonts/Cairo-Variable.woff2') format('woff2');
-        }
+        /* One file per weight, not the variable font: Chrome writes a variable
+           font into the PDF as drawings, which made the file three times the size. */
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/Cairo-400.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/Cairo-500.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/Cairo-600.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/Cairo-700.woff2') format('woff2'); }
+        @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 800; font-display: swap; src: url('/fonts/Cairo-800.woff2') format('woff2'); }
 
         * {
           box-sizing: border-box;
@@ -231,115 +223,408 @@ export default function ExportWorkoutClient({
           font-family: 'Cairo', sans-serif !important;
         }
 
-        /* Exactly one A4 sheet, with the template artwork stretched edge to edge.
-           The image's aspect ratio is already 2480x3508 (A4), so 100% 100% scales
-           it without distorting the baked-in logo, rules, watermark and icons. */
+        /* Exactly one A4 sheet. */
         .pdf-page-card {
           position: relative;
           width: 210mm;
           height: 297mm;
           margin: 0 auto;
           overflow: hidden;
-          background-color: #F0F0F0;
-          background-image: url('/templates/workout_template.jpg');
-          background-repeat: no-repeat;
-          background-position: center;
+          background-color: #f3f6fb;
+          /* The three corner glows as a 16 KB picture. As CSS gradients with
+             transparency, a PDF viewer redraws them on every scroll and zoom. */
+          background-image: url('/images/pdf-background.jpg');
           background-size: 100% 100%;
-          /* Clears the header artwork (ends 30.1mm) and footer rule (starts 282mm). */
-          padding: 34mm 8mm 19mm 8mm;
+          /* The content ends 1.6mm above the footer rule. */
+          padding: 9mm 10mm 17mm 10mm;
           display: flex;
           flex-direction: column;
+          color: #0f172a;
+          line-height: 1.3;
           box-shadow: 0 8px 30px rgba(0,0,0,0.08);
         }
 
-        /* Sits in the gap between the logo (ends 54.8mm) and the right edge. */
-        .pdf-header-info {
-          position: absolute;
-          top: 4mm;
-          left: 58mm;
-          right: 8mm;
-          height: 23mm;
+        /* Coloured edges are a second background under a transparent border, not
+           a mask: Chrome turns a masked layer into an image on every page. Their
+           colours are solid, since each transparent one slows the viewer. */
+        .pdf-head {
+          display: flex;
+          gap: 4.2mm;
+          height: 21.4mm;
+          flex-shrink: 0;
+        }
+
+        .pdf-name-card {
+          flex: 1 1 0;
+          min-width: 0;
           display: flex;
           flex-direction: column;
           justify-content: center;
-          align-items: flex-start;
-          gap: 2mm;
-          font-size: 3.5mm;
-          line-height: 1.25;
-          font-weight: 700;
-          color: #111827;
+          gap: 1.4mm;
+          padding: 1mm 5mm 0;
+          border: 0.28mm solid transparent;
+          border-radius: 4.2mm;
+          background:
+            linear-gradient(#fff, #fff) padding-box,
+            linear-gradient(215deg, var(--accent), #b5c9f6 30%, #e1e4ea 60%) border-box;
         }
 
-        .pdf-header-row {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 2mm 7mm;
-        }
-
-        .pdf-header-info strong {
-          color: #0f172a;
-        }
-
-        /* Vertically centred on the footer icons (284.6-293.5mm), set just inside
-           each one so the text reads as a label attached to its icon. */
-        .pdf-footer-phone,
-        .pdf-footer-insta {
-          position: absolute;
-          top: 284.6mm;
-          height: 8.9mm;
+        .pdf-eyebrow {
           display: flex;
           align-items: center;
-          font-size: 3.5mm;
-          font-weight: 800;
-          color: #0f172a;
+          gap: 1.5mm;
+          font-size: 2.9mm;
+          font-weight: 600;
+          color: #2563eb;
         }
 
-        .pdf-footer-phone {
-          left: 17mm;
+        .pdf-dot {
+          width: 1.6mm;
+          height: 1.6mm;
+          border-radius: 50%;
+          background: #2563eb;
+          flex-shrink: 0;
         }
 
-        .pdf-footer-insta {
-          right: 17mm;
+        .pdf-name {
+          font-size: 6.4mm;
+          font-weight: 700;
+          line-height: 1.35;
         }
 
-        /* Rule-only table: horizontal separators, no vertical borders and no cell
-           fills, so the page's own background and watermark read through it.
-           table-layout:fixed keeps every set column exactly the same width and the
-           row height is fixed, so the grid stays evenly proportioned. */
+        .pdf-logo-card {
+          width: 62mm;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 4.2mm;
+          background: #fff;
+        }
+
+        .pdf-logo-card img {
+          display: block;
+          width: 53.5mm;
+          height: auto;
+        }
+
+        .pdf-stats {
+          display: flex;
+          gap: 2.6mm;
+          height: 15.7mm;
+          margin-top: 2.9mm;
+          flex-shrink: 0;
+        }
+
+        .pdf-stat {
+          flex: 1 1 0;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 0.5mm;
+          padding: 0 3.5mm;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 3.2mm;
+          background: #fff;
+        }
+
+        .pdf-stat-label {
+          font-size: 2.9mm;
+          font-weight: 500;
+          color: #64748b;
+        }
+
+        .pdf-stat-value {
+          font-size: 3.9mm;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+
+        .pdf-strip {
+          display: flex;
+          align-items: center;
+          gap: 3.4mm;
+          min-height: 19.5mm;
+          margin-top: 5.1mm;
+          padding: 0.8mm 4.5mm;
+          flex-shrink: 0;
+          border: 0.28mm solid transparent;
+          border-radius: 4.2mm;
+          background:
+            linear-gradient(#fff, #fff) padding-box,
+            linear-gradient(215deg, var(--accent), color-mix(in srgb, var(--accent) 30%, #f3f6fb) 40%, #e1e4ea 75%) border-box;
+          position: relative;
+          isolation: isolate;
+        }
+
+        /* The tint is its own layer: stacked on the edge's gradient, Chrome
+           stores the two as one large image on every page. */
+        .pdf-strip::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          border-radius: 3.9mm;
+          background: linear-gradient(to left, color-mix(in srgb, var(--accent) 20%, #fff), color-mix(in srgb, var(--accent) 4%, #fff));
+        }
+
+        .pdf-strip-badge {
+          width: 10.1mm;
+          height: 10.1mm;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 3.2mm;
+          background: color-mix(in srgb, var(--accent) 22%, transparent);
+          color: var(--accent);
+          font-size: 5mm;
+          font-weight: 700;
+          line-height: 1;
+        }
+
+        .pdf-strip-title {
+          font-size: 5.2mm;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+
+        .pdf-strip-sub {
+          margin-top: 0.8mm;
+          font-size: 3mm;
+          font-weight: 500;
+          color: #64748b;
+        }
+
+        .pdf-panel {
+          margin-top: 3.5mm;
+          /* Never shrinks: a clipped panel would hide its own overflow. */
+          flex: 1 0 auto;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 4.2mm;
+          background: #fff;
+        }
+
+        .pdf-footer {
+          position: absolute;
+          top: 281.6mm;
+          left: 10mm;
+          right: 10mm;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 3.2mm;
+          font-weight: 500;
+          color: #334155;
+        }
+
+        .pdf-footer::before {
+          content: "";
+          flex: 0 0 100%;
+          height: 0.7mm;
+          margin-bottom: 3.3mm;
+          background: linear-gradient(to left, #2563eb, #d4e0f9 45%, #f3f6fb);
+        }
+
+        .pdf-footer-item {
+          display: flex;
+          align-items: center;
+          gap: 2mm;
+        }
+
+        .pdf-footer-page {
+          font-size: 2.9mm;
+          color: #64748b;
+        }
+
+        .pdf-muscles {
+          margin-inline-start: auto;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 1mm 1.6mm;
+          max-width: 60%;
+        }
+
+        .pdf-muscle {
+          display: flex;
+          align-items: center;
+          height: 7.9mm;
+          padding: 0 3.2mm;
+          border: 0.28mm solid rgba(15, 23, 42, 0.18);
+          border-radius: 99mm;
+          background: rgba(15, 23, 42, 0.06);
+          font-size: 3.1mm;
+          font-weight: 500;
+          color: #334155;
+          white-space: nowrap;
+        }
+
+        /* table-layout:fixed keeps every set column exactly the same width; the
+           rows share whatever height is left in the panel. */
         .table-grid {
           width: 100%;
-          border-collapse: collapse;
+          flex: 1 0 auto;
+          border-collapse: separate;
+          border-spacing: 0;
           table-layout: fixed;
-          margin-top: 4mm;
           text-align: center;
-          border-top: 0.45mm solid #0F4E79;
         }
 
-        .table-grid th,
-        .table-grid td {
-          background: transparent;
-          border: none;
-          border-bottom: 0.3mm solid #0F4E79;
-          height: 10mm;
-          padding: 1mm 1.5mm;
-          vertical-align: middle;
-        }
-
-        /* Headings stay on one line so the head row matches the data rows' height;
-           only cell content is allowed to break mid-word when it has to. */
         .table-grid th {
-          background: rgba(10, 70, 107, 0.10);
-          color: #0F4E79;
-          font-weight: 800;
-          font-size: 4.1mm;
+          height: var(--head-h);
+          padding: 0 1.5mm;
+          background: rgba(15, 23, 42, 0.04);
+          border-bottom: 0.28mm solid rgba(37, 99, 235, 0.45);
+          color: #334155;
+          font-size: var(--head-font);
+          font-weight: 600;
           white-space: nowrap;
         }
 
         .table-grid td {
-          color: #1a1a1a;
+          /* As tall as a row with a video button, so title rows match. */
+          height: calc(var(--video-h) + var(--cell-pad) * 2 + 0.28mm);
+          padding: var(--cell-pad) 1.5mm;
+          border-bottom: 0.28mm solid rgba(15, 23, 42, 0.1);
+          vertical-align: middle;
+          font-size: var(--rest-font);
           font-weight: 600;
-          font-size: 3.3mm;
+          line-height: 1.3;
           overflow-wrap: anywhere;
+        }
+
+        .table-grid tr:last-child td,
+        .table-grid td.is-last {
+          border-bottom: none;
+        }
+
+        .table-grid .cell-num {
+          font-weight: 500;
+          color: #64748b;
+          padding-inline: 0.5mm;
+          overflow-wrap: normal;
+        }
+
+        .table-grid .cell-name {
+          text-align: right;
+          font-size: var(--name-font);
+          font-weight: 700;
+        }
+
+        .table-grid .cell-name.is-long {
+          font-size: calc(var(--name-font) * 0.85);
+        }
+
+        .table-grid .cell-rest {
+          direction: ltr;
+          padding-inline: 0.5mm;
+          color: #2563eb;
+        }
+
+        .table-grid .cell-custom {
+          text-align: right;
+          color: #334155;
+          font-weight: 500;
+        }
+
+        .table-grid .superset td {
+          background: color-mix(in srgb, var(--accent) 7%, #fff);
+        }
+
+        .table-grid .superset .cell-num {
+          box-shadow: inset -0.8mm 0 0 var(--accent);
+          padding-inline-start: 1.2mm;
+        }
+
+        .table-grid .superset-title td {
+          color: var(--accent);
+          font-size: calc(var(--name-font) * 0.8);
+          font-weight: 700;
+        }
+
+        .pdf-rep {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 9.4mm;
+          max-width: 100%;
+          min-height: var(--chip-h);
+          padding: 0 0.8mm;
+          border: 0.28mm solid rgba(15, 23, 42, 0.12);
+          border-radius: 2.1mm;
+          background: #f1f5f9;
+          font-size: var(--rep-font);
+          font-weight: 700;
+          line-height: 1.15;
+          vertical-align: middle;
+        }
+
+        .pdf-rep.is-text {
+          font-size: calc(var(--rep-font) * 0.8);
+          overflow-wrap: normal;
+        }
+
+        .pdf-dash {
+          color: #94a3b8;
+          font-size: var(--rep-font);
+          font-weight: 700;
+        }
+
+        .pdf-video {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: calc(var(--video-h) * 1.25);
+          height: var(--video-h);
+          border: 0.28mm solid rgba(37, 99, 235, 0.45);
+          border-radius: 2.1mm;
+          background: rgba(37, 99, 235, 0.16);
+          vertical-align: middle;
+        }
+
+        .pdf-intro-card {
+          flex: 1 1 0;
+          display: flex;
+          align-items: center;
+          margin-top: 2.9mm;
+          padding: 0 6mm;
+          border: 0.28mm solid rgba(15, 23, 42, 0.1);
+          border-radius: 4.2mm;
+          background: #fff;
+        }
+
+        .pdf-intro-num {
+          width: 7mm;
+          margin-inline-end: 10mm;
+          text-align: center;
+          font-size: 11mm;
+          font-weight: 700;
+          line-height: 1;
+          color: rgba(37, 99, 235, 0.28);
+        }
+
+        .pdf-intro-button {
+          margin-inline-start: auto;
+          flex-shrink: 0;
+          width: 35.7mm;
+          height: 10.7mm;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 3.6mm;
+          border-radius: 3.2mm;
+          background: #2563eb;
+          color: #fff;
+          font-size: 3.4mm;
+          font-weight: 700;
+          text-decoration: none;
         }
 
         /* On a phone, fit the whole A4 sheet to the screen instead of letting it
@@ -467,117 +752,132 @@ export default function ExportWorkoutClient({
       <div id="pdf-content-area" style={{ maxWidth: "960px", margin: "0 auto" }}>
         {/* Fixed intro page, printed before the days — and on its own when there are none */}
         <div className="pdf-page-card">
-          {renderHeader()}
-          <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", marginTop: "4mm", borderTop: "0.45mm solid #0F4E79" }}>
-            {INTRO_VIDEOS.map((v, vIdx) => (
-              <div key={vIdx} style={{ flex: "1 1 0", padding: "5mm 2mm", borderBottom: "0.3mm solid #0F4E79", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "4mm" }}>
-                <div style={{ fontSize: "5mm", fontWeight: 800, color: "#0F4E79" }}>
-                  {v.title}
-                </div>
-                <a
-                  href={v.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`فيديو ${v.title}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: "2.5mm", flexShrink: 0, textDecoration: "none" }}
-                >
-                  <span style={{ fontSize: "3.6mm", fontWeight: 700, color: "#475569" }}>اضغط لمشاهدة الفيديو</span>
-                  <svg viewBox="0 0 24 24" width="6mm" height="6mm" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="#2563eb" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                  <svg viewBox="0 0 24 24" width="12mm" height="12mm" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4" fill="#2563eb" /><path d="M10 8.5v7l6-3.5z" fill="#fff" /></svg>
-                </a>
-              </div>
-            ))}
+          {renderHeader(BRAND_ACCENT)}
+          <div className="pdf-strip" style={{ "--accent": BRAND_ACCENT } as React.CSSProperties}>
+            <div className="pdf-strip-badge"><PlayIcon size="3mm" color={BRAND_ACCENT} /></div>
+            <div>
+              <div className="pdf-strip-title">قبل ما تبدأ</div>
+              <div className="pdf-strip-sub">أربع فيديوهات قصيرة لازم تشوفها قبل أول تمرين</div>
+            </div>
           </div>
-          {renderFooter()}
+          {INTRO_VIDEOS.map((v, vIdx) => (
+            <div key={vIdx} className="pdf-intro-card" style={vIdx === 0 ? { marginTop: "3.5mm" } : undefined}>
+              <div className="pdf-intro-num">{vIdx + 1}</div>
+              <div>
+                <div className="pdf-strip-title" style={{ marginBottom: "2.4mm" }}>{v.title}</div>
+                <div className="pdf-strip-sub" style={{ fontSize: "3.2mm" }}>{v.subtitle}</div>
+              </div>
+              <a href={v.url} target="_blank" rel="noreferrer" aria-label={`فيديو ${v.title}`} className="pdf-intro-button">
+                <PlayIcon size="2.1mm" color="#fff" />
+                شاهد الفيديو
+              </a>
+            </div>
+          ))}
+          {renderFooter(1)}
         </div>
         <div className="no-print" style={{ height: "32px" }} />
         <div className="pdf-page-break" style={{ pageBreakAfter: "always", breakAfter: "page" }} />
 
         {days.length === 0 ? (
           <div className="pdf-page-card">
-            {renderHeader()}
+            {renderHeader(BRAND_ACCENT)}
             <div style={{ textAlign: "center", padding: "60px", color: "#64748b", fontSize: "1.3rem", fontWeight: 700, flex: "1 0 auto" }}>
               لا توجد بيانات تمارين لعرضها في هذا الجدول.
             </div>
-            {renderFooter()}
+            {renderFooter(2)}
           </div>
         ) : (
           days.map((d, dayIdx) => {
             const dayTitle = d.title || `اليوم التدريبي ${dayIdx + 1}`;
+            const accent = DAY_ACCENTS[dayIdx % DAY_ACCENTS.length];
             const muscles = getDayMuscles(d);
-            const muscleColors = muscleCircleColors(muscles);
             const exercises = Array.isArray(d.exercises) ? d.exercises : [];
             const dayMaxSets = Math.max(1, ...exercises.map((e) => e.sets ?? asReps(e.reps).length ?? 3), maxSetsInAll);
 
+            /* Rows on the page, a superset taking one for its title. Each tier
+               still fits when every name in it runs onto a second line. */
             const count = exercises.reduce((n, e) => n + (isSupersetExercise(e) ? (e.items ?? []).length + 1 : 1), 0);
-            let rowHeight = "17.5mm";
-            let cellPad = "4.2mm 1.5mm";
-            let fontSize = "4.4mm";
-            let titleFontSize = "4.7mm";
-            let linkFontSize = "4.0mm";
-            let headerMarginBottom = "16px";
-            let stripPadding = "12px 20px";
-            let stripFontSize = "1.25rem";
-            let tableMarginTop = "4mm";
+            let strip = "19.5mm";
+            let head = "10.8mm";
+            let headFont = "3mm";
+            let cellPad = "1.2mm";
+            let nameFont = "4.1mm";
+            let repFont = "3.9mm";
+            let restFont = "3.5mm";
+            let chip = "7.1mm";
+            let video = "10.4mm";
 
             if (count > 22) {
-              rowHeight = "6.5mm"; cellPad = "0.6mm 1mm"; fontSize = "2.7mm"; titleFontSize = "2.9mm"; linkFontSize = "2.6mm"; headerMarginBottom = "6px"; stripPadding = "8px 16px"; stripFontSize = "1.05rem"; tableMarginTop = "2mm";
+              strip = "14mm"; head = "7mm"; headFont = "2.6mm"; cellPad = "0.25mm"; nameFont = "2.6mm"; repFont = "2.6mm"; restFont = "2.5mm"; chip = "4.2mm"; video = "5.4mm";
             } else if (count > 18) {
-              rowHeight = "7.8mm"; cellPad = "1mm 1.2mm"; fontSize = "3.0mm"; titleFontSize = "3.2mm"; linkFontSize = "2.8mm"; headerMarginBottom = "8px"; stripPadding = "8px 16px"; stripFontSize = "1.1rem"; tableMarginTop = "2.5mm";
+              strip = "14mm"; head = "8mm"; headFont = "2.8mm"; cellPad = "0.4mm"; nameFont = "3mm"; repFont = "3mm"; restFont = "2.8mm"; chip = "5.2mm"; video = "7.4mm";
             } else if (count > 14) {
-              rowHeight = "9.5mm"; cellPad = "1.4mm 1.2mm"; fontSize = "3.4mm"; titleFontSize = "3.6mm"; linkFontSize = "3.1mm"; headerMarginBottom = "10px"; stripPadding = "10px 18px"; tableMarginTop = "3mm";
-            } else if (count > 11) {
-              rowHeight = "11.5mm"; cellPad = "2mm 1.5mm"; fontSize = "3.7mm"; titleFontSize = "3.9mm"; linkFontSize = "3.4mm"; headerMarginBottom = "12px";
-            } else if (count > 9) {
-              rowHeight = "13.5mm"; cellPad = "2.6mm 1.5mm"; fontSize = "3.9mm"; titleFontSize = "4.2mm"; linkFontSize = "3.6mm"; headerMarginBottom = "14px";
-            } else if (count > 7) {
-              rowHeight = "15mm"; cellPad = "3.2mm 1.5mm"; fontSize = "4.1mm"; titleFontSize = "4.4mm"; linkFontSize = "3.7mm";
-            } else if (count > 5) {
-              rowHeight = "16.5mm"; cellPad = "3.8mm 1.5mm"; fontSize = "4.3mm"; titleFontSize = "4.6mm"; linkFontSize = "3.9mm";
+              strip = "17mm"; head = "9mm"; cellPad = "0.7mm"; nameFont = "3.5mm"; repFont = "3.4mm"; restFont = "3.1mm"; chip = "6mm"; video = "8.6mm";
+            } else if (count > 10) {
+              cellPad = "1mm"; nameFont = "3.9mm"; repFont = "3.7mm"; restFont = "3.3mm"; chip = "6.6mm"; video = "9.6mm";
             }
+
+            const sizes = {
+              "--accent": accent,
+              "--head-h": head,
+              "--head-font": headFont,
+              "--cell-pad": cellPad,
+              "--name-font": nameFont,
+              "--rep-font": repFont,
+              "--rest-font": restFont,
+              "--chip-h": chip,
+              "--video-h": video,
+            } as React.CSSProperties;
+
+            const nameClass = (name: string | undefined) => (String(name ?? "").length > 40 ? "cell-name is-long" : "cell-name");
+
+            /* A rep can be a word ("فشل") or a range as well as a number; those
+               are set smaller so they stay inside the box. */
+            const renderRep = (val: string | null) =>
+              val === null || val === "—" ? (
+                <span className="pdf-dash">—</span>
+              ) : (
+                <span className={/[a-zA-Z\u0600-\u06FF]/.test(val) || val.length > 4 ? "pdf-rep is-text" : "pdf-rep"}>{val}</span>
+              );
 
             return (
               <React.Fragment key={dayIdx}>
                 {/* Each Day has its own dedicated PDF page block */}
-                <div className="pdf-page-card">
-                  
-                  {/* Repeated Header on Every Page */}
-                  {renderHeader()}
+                <div className="pdf-page-card" style={sizes}>
+                  {renderHeader(accent)}
 
-                  {/* Day Exercises & Content */}
-                  <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", paddingBottom: "0" }}>
-                    
-                    {/* Day Header Strip */}
-                    <div className="day-header-strip" style={{ backgroundColor: "hsla(203, 83%, 23%, 1)", backgroundImage: "linear-gradient(90deg, hsla(203, 83%, 23%, 1) 0%, hsla(203, 61%, 37%, 1) 50%, hsla(203, 92%, 41%, 1) 100%)", padding: stripPadding, borderRadius: "6px", borderLeft: "6px solid #0F4E79", borderRight: "6px solid #0F4E79", display: "flex", justifyContent: "center", gap: "12px", alignItems: "center", flexWrap: "wrap", marginBottom: headerMarginBottom, borderTop: "1px solid transparent", borderBottom: "1px solid transparent", flexShrink: 0 }}>
-                      <div style={{ fontSize: stripFontSize, fontWeight: 800, color: "#fff" }}>
-                        {dayTitle}
-                      </div>
-                      <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#fff", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                        {muscles.map((m, mIdx) => (
-                          <span key={mIdx} style={{ background: muscleColors[mIdx].bg, color: muscleColors[mIdx].text, borderRadius: "5px", padding: "2px 12px", lineHeight: 1.3, whiteSpace: "nowrap", fontSize: "0.85rem" }}>{m}</span>
-                        ))}
-                      </div>
+                  <div className="pdf-strip" style={{ minHeight: strip }}>
+                    <div className="pdf-strip-badge">{dayIdx + 1}</div>
+                    <div>
+                      <div className="pdf-strip-title">{dayTitle}</div>
+                      {exercises.length > 0 && <div className="pdf-strip-sub">{exerciseCountText(exercises.length)}</div>}
                     </div>
+                    <div className="pdf-muscles">
+                      {muscles.map((m, mIdx) => (
+                        <span key={mIdx} className="pdf-muscle">{m}</span>
+                      ))}
+                    </div>
+                  </div>
 
-                    {/* Workout Table */}
-                    <table className="table-grid" style={{ marginTop: tableMarginTop, flex: "1 1 auto" }}>
+                  <div className="pdf-panel">
+                    <table className="table-grid">
                       <thead>
-                        <tr style={{ height: "11mm" }}>
-                          <th style={{ width: "9mm", padding: "2mm 1mm" }}>ت</th>
-                          <th style={{ textAlign: "right", padding: "2mm 1.5mm" }}>اسم التمرين</th>
+                        <tr>
+                          <th style={{ width: "10.1mm" }}>ت</th>
+                          <th style={{ textAlign: "right" }}>اسم التمرين</th>
                           {Array.from({ length: dayMaxSets }).map((_, sIdx) => (
-                            <th key={sIdx} style={{ width: "15mm", padding: "2mm 1mm" }}>
+                            <th key={sIdx} style={{ width: dayMaxSets > 5 ? "12.5mm" : "15mm" }}>
                               سيت {sIdx + 1}
                             </th>
                           ))}
-                          <th style={{ width: "24mm", padding: "2mm 1mm" }}>وقت الراحة</th>
-                          <th style={{ width: "14mm", padding: "2mm 1mm" }}>فيديو</th>
+                          <th style={{ width: "20mm", padding: 0 }}>وقت الراحة</th>
+                          <th style={{ width: "20mm" }}>فيديو</th>
                         </tr>
                       </thead>
                       <tbody>
                         {exercises.length === 0 ? (
                           <tr>
-                            <td colSpan={5 + dayMaxSets} style={{ padding: "28px", color: "#64748b", fontWeight: 600 }}>
+                            <td colSpan={4 + dayMaxSets} style={{ padding: "28px", color: "#64748b" }}>
                               لا توجد تمارين مسجلة في هذا اليوم
                             </td>
                           </tr>
@@ -589,10 +889,10 @@ export default function ExportWorkoutClient({
                               const items = ex.items ?? [];
                               return (
                                 <React.Fragment key={exIdx}>
-                                  <tr style={{ height: rowHeight, background: "rgba(255, 222, 222, 0.5)" }}>
-                                    <td style={{ fontWeight: 800, color: "#475569", height: rowHeight, padding: cellPad, fontSize: fontSize }}>{exIdx + 1}</td>
-                                    <td colSpan={dayMaxSets + 3} style={{ textAlign: "right", fontWeight: 800, color: "#0F4E79", fontSize: titleFontSize, height: rowHeight, padding: cellPad }}>
-                                      سوبر سيت
+                                  <tr className="superset superset-title">
+                                    <td className="cell-num">{exIdx + 1}</td>
+                                    <td colSpan={dayMaxSets + 3} style={{ textAlign: "right" }}>
+                                      سوبر سيت — {items.length > 2 ? "التمارين" : "التمرينين"} ورا بعض بدون راحة
                                     </td>
                                   </tr>
                                   {items.map((item, itemIdx) => {
@@ -601,34 +901,26 @@ export default function ExportWorkoutClient({
                                     const itemPlayed = item.video_url || videoMap[item.refId || ""] || videoMap[item.name_ar || ""] || "";
                                     const itemVideo = driveMap[itemPlayed] || driveMap[item.refId || ""] || driveMap[item.name_ar || ""] || itemPlayed;
                                     return (
-                                      <tr key={`${exIdx}-${itemIdx}`} style={{ height: rowHeight, background: "rgba(255, 222, 222, 0.5)" }}>
-                                        <td style={{ fontWeight: 800, color: "#475569", height: rowHeight, padding: cellPad, fontSize: fontSize }}>{exIdx + 1}.{itemIdx + 1}</td>
-                                        <td style={{ textAlign: "right", fontWeight: 800, color: "#000", fontSize: titleFontSize, height: rowHeight, padding: cellPad }}>
-                                          {item.name_ar || "تمرين غير مسمى"}
-                                        </td>
+                                      <tr key={`${exIdx}-${itemIdx}`} className="superset">
+                                        <td className="cell-num">{exIdx + 1}.{itemIdx + 1}</td>
+                                        <td className={nameClass(item.name_ar)}>{item.name_ar || "تمرين غير مسمى"}</td>
                                         {Array.from({ length: dayMaxSets }).map((_, sIdx) => (
-                                          <td key={sIdx} style={{ fontWeight: 800, color: sIdx < itemSetCount ? "#0f172a" : "#94a3b8", height: rowHeight, padding: cellPad, fontSize: fontSize, ...(sIdx < itemSetCount && /[a-zA-Z\u0600-\u06FF]/.test(String(itemReps[sIdx] ?? itemReps[itemReps.length - 1] ?? "")) ? { fontSize: `calc(${fontSize} * 0.8)`, overflowWrap: "normal", lineHeight: 1.15 } : {}) }}>
-                                            {sIdx < itemSetCount ? String(itemReps[sIdx] ?? itemReps[itemReps.length - 1] ?? "10") : "—"}
+                                          <td key={sIdx} style={{ paddingInline: "0.8mm" }}>
+                                            {renderRep(sIdx < itemSetCount ? String(itemReps[sIdx] ?? itemReps[itemReps.length - 1] ?? "10") : null)}
                                           </td>
                                         ))}
                                         {itemIdx === 0 && (
-                                          <td rowSpan={items.length} style={{ color: "#0F4E79", fontWeight: 800, direction: "ltr", padding: cellPad, fontSize: fontSize }}>
+                                          <td rowSpan={items.length} className={exIdx === exercises.length - 1 ? "cell-rest is-last" : "cell-rest"}>
                                             {formatRest(ex)}
                                           </td>
                                         )}
-                                        <td style={{ height: rowHeight, padding: cellPad }}>
+                                        <td>
                                           {itemVideo && /^https?:\/\//i.test(itemVideo.trim()) ? (
-                                            <a
-                                              href={itemVideo.trim()}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              style={{ color: "#2563eb", textDecoration: "underline", fontWeight: 800, fontSize: linkFontSize }}
-                                              aria-label="رابط الفيديو"
-                                            >
-                                              <svg viewBox="0 0 24 24" width="1.8em" height="1.8em" style={{ verticalAlign: "middle" }} aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4" fill="#2563eb" /><path d="M10 8.5v7l6-3.5z" fill="#fff" /></svg>
+                                            <a href={itemVideo.trim()} target="_blank" rel="noreferrer" className="pdf-video" aria-label="رابط الفيديو">
+                                              <PlayIcon size="calc(var(--video-h) * 0.4)" color="#2563eb" />
                                             </a>
                                           ) : (
-                                            <span style={{ color: "#94a3b8", fontSize: linkFontSize }}>—</span>
+                                            <span className="pdf-dash">—</span>
                                           )}
                                         </td>
                                       </tr>
@@ -649,25 +941,13 @@ export default function ExportWorkoutClient({
                                 .map((c: unknown) => String(c ?? "").trim())
                                 .filter(Boolean);
                               return (
-                                <tr key={exIdx} style={{ height: rowHeight }}>
-                                  <td style={{ fontWeight: 800, color: "#475569", height: rowHeight, padding: cellPad, fontSize: fontSize }}>{exIdx + 1}</td>
-                                  <td style={{ textAlign: "right", fontWeight: 800, color: "#000", fontSize: titleFontSize, height: rowHeight, padding: cellPad }}>
-                                    {ex.name_ar || "تمرين غير مسمى"}
+                                <tr key={exIdx}>
+                                  <td className="cell-num">{exIdx + 1}</td>
+                                  <td className={nameClass(ex.name_ar)}>{ex.name_ar || "تمرين غير مسمى"}</td>
+                                  <td colSpan={dayMaxSets + 1} className="cell-custom">
+                                    {cols.length > 0 ? cols.join(" · ") : <span className="pdf-dash">—</span>}
                                   </td>
-                                  <td
-                                    colSpan={dayMaxSets + 2}
-                                    style={{ textAlign: "right", color: "#0f172a", fontWeight: 700, height: rowHeight, padding: cellPad, fontSize: fontSize }}
-                                  >
-                                    {cols.length > 0 ? (
-                                      <div style={{ display: "flex", gap: "3mm", flexWrap: "wrap", justifyContent: "flex-start" }}>
-                                        {cols.map((c: string, cIdx: number) => (
-                                          <span key={cIdx} style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>{c}</span>
-                                        ))}
-                                      </div>
-                                    ) : (
-                                      <span style={{ color: "#94a3b8" }}>—</span>
-                                    )}
-                                  </td>
+                                  <td><span className="pdf-dash">—</span></td>
                                 </tr>
                               );
                             }
@@ -682,38 +962,22 @@ export default function ExportWorkoutClient({
                             const videoUrl = driveMap[playedUrl] || driveMap[ex.refId || ""] || driveMap[ex.name_ar || ""] || playedUrl;
 
                             return (
-                              <tr key={exIdx} style={{ height: rowHeight }}>
-                                <td style={{ fontWeight: 800, color: "#475569", height: rowHeight, padding: cellPad, fontSize: fontSize }}>{exIdx + 1}</td>
-                                <td style={{ textAlign: "right", fontWeight: 800, color: "#000", fontSize: titleFontSize, height: rowHeight, padding: cellPad }}>
-                                  {ex.name_ar || "تمرين غير مسمى"}
-                                </td>
-                                {Array.from({ length: dayMaxSets }).map((_, sIdx) => {
-                                  let val = "—";
-                                  if (sIdx < setCount) {
-                                    val = String(repsArr[sIdx] ?? repsArr[repsArr.length - 1] ?? "10");
-                                  }
-                                  return (
-                                    <td key={sIdx} style={{ fontWeight: 800, color: sIdx < setCount ? "#0f172a" : "#94a3b8", height: rowHeight, padding: cellPad, fontSize: fontSize, ...(/[a-zA-Z\u0600-\u06FF]/.test(val) ? { fontSize: `calc(${fontSize} * 0.8)`, overflowWrap: "normal", lineHeight: 1.15 } : {}) }}>
-                                      {val}
-                                    </td>
-                                  );
-                                })}
-                                <td style={{ color: "#0F4E79", fontWeight: 800, direction: "ltr", height: rowHeight, padding: cellPad, fontSize: fontSize }}>
-                                  {formatRest(ex)}
-                                </td>
-                                <td style={{ height: rowHeight, padding: cellPad }}>
+                              <tr key={exIdx}>
+                                <td className="cell-num">{exIdx + 1}</td>
+                                <td className={nameClass(ex.name_ar)}>{ex.name_ar || "تمرين غير مسمى"}</td>
+                                {Array.from({ length: dayMaxSets }).map((_, sIdx) => (
+                                  <td key={sIdx} style={{ paddingInline: "0.8mm" }}>
+                                    {renderRep(sIdx < setCount ? String(repsArr[sIdx] ?? repsArr[repsArr.length - 1] ?? "10") : null)}
+                                  </td>
+                                ))}
+                                <td className="cell-rest">{formatRest(ex)}</td>
+                                <td>
                                   {videoUrl && /^https?:\/\//i.test(videoUrl.trim()) ? (
-                                    <a
-                                      href={videoUrl.trim()}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      style={{ color: "#2563eb", textDecoration: "underline", fontWeight: 800, fontSize: linkFontSize }}
-                                      aria-label="رابط الفيديو"
-                                    >
-                                      <svg viewBox="0 0 24 24" width="1.8em" height="1.8em" style={{ verticalAlign: "middle" }} aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4" fill="#2563eb" /><path d="M10 8.5v7l6-3.5z" fill="#fff" /></svg>
+                                    <a href={videoUrl.trim()} target="_blank" rel="noreferrer" className="pdf-video" aria-label="رابط الفيديو">
+                                      <PlayIcon size="calc(var(--video-h) * 0.4)" color="#2563eb" />
                                     </a>
                                   ) : (
-                                    <span style={{ color: "#94a3b8", fontSize: linkFontSize }}>—</span>
+                                    <span className="pdf-dash">—</span>
                                   )}
                                 </td>
                               </tr>
@@ -724,8 +988,7 @@ export default function ExportWorkoutClient({
                     </table>
                   </div>
 
-                  {/* Repeated Footer on Every Page */}
-                  {renderFooter()}
+                  {renderFooter(dayIdx + 2)}
                 </div>
 
                 {/* Explicit Page Break between Days */}
