@@ -29,7 +29,7 @@ const GENERAL_VALUES = [
   "plan_order",
   "section_coach_active", "section_testimonials_active", "section_membership_active",
   "section_offers_active", "section_store_active", "section_contact_active",
-  "coach_stats_active", "promo_popup_active", "store_button_active", "christmas_effect_active",
+  "coach_stats_active", "promo_popup_active", "store_button_active",
   "distant_lights_active",
 ];
 

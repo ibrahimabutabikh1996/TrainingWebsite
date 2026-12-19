@@ -13,7 +13,7 @@ export default function AdminLoading() {
       minHeight: "60vh",
       gap: "16px"
     }}>
-      {/* At Christmas the logo sits inside a wreath; otherwise it is drawn alone. */}
+      {/* The logo alone: the "distant lights" wreath stays out of the panels. */}
       <SeasonalLoader>
       <img
         src={optimizedSrc("/images/logo/vLogo.png", 384)}

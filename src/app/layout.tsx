@@ -145,8 +145,8 @@ export default async function RootLayout({
         {/* The selected pill of every segmented control slides to the new
             choice. Renders nothing; see the component. */}
         <SegmentSlide />
-        {/* Snow and snow on the logo across the site while the content
-            manager's Christmas switch is on. Renders nothing otherwise. */}
+        {/* Soft lights and snow across the site while the content manager's
+            "distant lights" switch is on. Renders nothing otherwise. */}
         <SeasonalLayer />
         {children}
         {/* Every upload in the system reports into this one window, so it is

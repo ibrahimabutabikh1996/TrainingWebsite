@@ -1,4 +1,4 @@
-/* Shapes for the Christmas effect, drawn from a seed so each one is different
+/* Shapes for the seasonal effect, drawn from a seed so each one is different
  * and the same one comes back on every render.
  *
  *  - `snowflakePath`: a six-armed dendrite crystal — a spine per arm with pairs

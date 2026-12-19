@@ -2099,20 +2099,11 @@ export default function AdminCMSClient({
                     unless saved as "false". */}
                 <div className="ui-switch-row">
                   <Switch
-                    checked={currentContent.christmas_effect_active === "true"}
-                    onChange={(checked) =>
-                      setContentAr((prev: JsonRecord) => ({ ...prev, christmas_effect_active: checked ? "true" : "false" }))
-                    }
-                    label="تأثير الكريسماس (ثلج وزينة على الواجهة الرئيسية)"
-                  />
-                </div>
-                <div className="ui-switch-row">
-                  <Switch
                     checked={currentContent.distant_lights_active === "true"}
                     onChange={(checked) =>
                       setContentAr((prev: JsonRecord) => ({ ...prev, distant_lights_active: checked ? "true" : "false" }))
                     }
-                    label="تأثير أضواء بعيدة (أضواء ناعمة وثلج على كامل الموقع، ويظهر بدل الكريسماس)"
+                    label="تأثير أضواء بعيدة (أضواء ناعمة وثلج على كامل الموقع)"
                   />
                 </div>
               </div>

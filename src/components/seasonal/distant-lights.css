@@ -1,7 +1,7 @@
 /* The "distant lights" effect — see DistantLights.tsx.
  *
  * Its warm light is a deliberate exception to the monochromatic-blue rule, like
- * the Christmas bulbs: it lives here, scoped to the effect, and nothing else
+ * the loading wreath: it lives here, scoped to the effect, and nothing else
  * reads it. The blue lights and the snow come from the existing tokens. */
 .dl-layer {
   --dl-warm-rgb: 255, 205, 120;
@@ -25,7 +25,7 @@
 }
 
 /* The snow: above page content, under the drawers, the bars and every window
-   — the same place `.xmas-overlay` takes in seasonal.css. */
+   (the nav 200, the panels' bars 100+, the menu scrim 98). */
 .dl-snow {
   position: fixed;
   z-index: 95;

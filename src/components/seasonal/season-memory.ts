@@ -1,15 +1,15 @@
-/* The last answer to "which seasonal effect is on?", kept in the browser so the
+/* The last answer to "is the seasonal effect on?", kept in the browser so the
  * loading screens can dress up without waiting for the server. SeasonalLayer
  * writes it on every visit; a first-ever visit has nothing here yet and gets
  * the plain loading screen. */
 
 const KEY = "xmas-effect";
 
-export type Season = "christmas" | "lights" | null;
+export type Season = "lights" | null;
 
 export function rememberSeason(season: Season) {
   try {
-    localStorage.setItem(KEY, season === "christmas" ? "1" : season === "lights" ? "2" : "0");
+    localStorage.setItem(KEY, season === "lights" ? "2" : "0");
   } catch {
     // Storage blocked (private mode, policy): the loading screen stays plain.
   }
@@ -23,8 +23,7 @@ export const MARK_SEASON = `try{if(localStorage.getItem("${KEY}")==="2"&&!/^\\/(
 
 export function recallSeason(): Season {
   try {
-    const kept = localStorage.getItem(KEY);
-    return kept === "1" ? "christmas" : kept === "2" ? "lights" : null;
+    return localStorage.getItem(KEY) === "2" ? "lights" : null;
   } catch {
     return null;
   }

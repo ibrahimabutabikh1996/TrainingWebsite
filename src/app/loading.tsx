@@ -6,7 +6,7 @@ export default function Loading() {
   return (
     <div className="global-loading-container">
       <div className="loading-content">
-        {/* At Christmas the logo sits inside a wreath; otherwise it is drawn alone. */}
+        {/* With the "distant lights" effect on, the logo sits inside a wreath; otherwise it is drawn alone. */}
         <SeasonalLoader>
         <img
         src={optimizedSrc("/images/logo/vLogo.png", 384)}
