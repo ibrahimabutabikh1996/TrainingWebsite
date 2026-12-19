@@ -717,9 +717,9 @@ model training_cycles {
   cycle_number      Int
   /// Workouts this cycle asks for, copied from the trainee's own answer.
   days_count        Int
-  /// The plan as it stood when the cycle opened. A cycle is performed against
-  /// this copy, so reassigning or editing the course never re-labels weights
-  /// already recorded. Null on cycles that predate the column.
+  /// The cycle's own copy of the plan, taken when it opened. Editing the course
+  /// updates only the days not started yet, so weights already recorded are
+  /// never re-labelled. Null on cycles that predate the column.
   plan_data         Json?
   /// Stamped when the last workout of the cycle is recorded; null while it is open.
   completed_at      DateTime?           @db.Timestamptz(6)

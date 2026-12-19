@@ -35,7 +35,7 @@ interface CycleRow {
   cycle_number: number;
   isCurrent: boolean;
   isEditable: boolean;
-  /** The plan this cycle was performed against, frozen when it opened. */
+  /** The cycle's own copy of the plan. The coach's edits reach only days not started yet. */
   plan: PlanDay[];
   sessions: SessionRow[];
 }
@@ -67,9 +67,8 @@ interface PlanExercise {
 
 interface PlanDay {
   id?: string;
-  /* Copied verbatim into the cycle's frozen plan_data snapshot from the course's
-     days_data, so a day designed with target muscles carries them to the
-     trainee even after the course is later edited. */
+  /* Copied verbatim into the cycle's plan_data from the course's days_data, so
+     a day designed with target muscles carries them to the trainee. */
   muscles?: string[];
   exercises?: PlanExercise[];
 }
@@ -156,8 +155,8 @@ const getDayAccent = (dayNum: number) =>
 export function WorkoutPlan({ profile }: { profile: UserProfile }) {
   /* The currently assigned course, used only to decide whether the trainee has a
      programme at all. The exercises themselves come from each cycle's own copy of
-     the plan, so a course reassigned or edited later cannot re-label weights
-     already recorded — see `plan` on each cycle below. */
+     the plan, where an edit reaches only the days not started yet, so it cannot
+     re-label weights already recorded — see `plan` on each cycle below. */
   const assignedPlan: PlanDay[] = useMemo(
     () => (profile.workouts as unknown as PlanDay[]) || [],
     [profile.workouts],

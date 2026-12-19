@@ -645,16 +645,19 @@ function courseBuilderTools(server: McpServer) {
     {
       title: "تعديل نظام تدريبي",
       description:
-        "Edits a course in place, for everyone it is assigned to. Read it with get_course first. Only what you send changes: a day with day_id is edited, one without is added at the end, and days you leave out stay as they are. Sending a day's exercises replaces that day's list, so include the row_id of every row to keep; rows left out are removed. Whole days are deleted on the site only. Confirm with the user first, naming any exercise that will be removed.",
+        "Edits a course in place. Read it with get_course first, and see who it is assigned to with list_courses. Sending days also updates the subscriber's open training cycle without restarting it: days they have not started take the edit now, while a day they recorded or logged a weight in stays as it was until their next cycle. Anyone else on the same course sees the edit from their next cycle. Only what you send changes: a day with day_id is edited, one without is added at the end, and days you leave out stay as they are. Sending a day's exercises replaces that day's list, so include the row_id of every row to keep; rows left out are removed. Whole days are deleted on the site only. Confirm with the user first, naming any exercise that will be removed.",
       inputSchema: z.object({
         course_id: id("Course"),
+        subscriber_id: id("Subscriber")
+          .optional()
+          .describe("Who the edit is for. Required with days when the course is assigned to more than one subscriber."),
         name: courseName.optional(),
         goal: courseGoal.optional(),
         days: z.array(courseDayEdit).min(1).max(14).optional(),
       }),
       annotations: CHANGE,
     },
-    ({ course_id, name, goal, days = [] }) =>
+    ({ course_id, subscriber_id, name, goal, days = [] }) =>
       orRefuse(async () => {
         const course = await prisma.courses.findUnique({
           where: { id: course_id },
@@ -662,6 +665,18 @@ function courseBuilderTools(server: McpServer) {
         });
         if (!course) return refuse("الكورس غير موجود");
         if (name === undefined && goal === undefined && days.length === 0) return refuse("لا توجد تعديلات للحفظ");
+
+        if (subscriber_id && !course.profiles.some((p) => p.id === subscriber_id)) {
+          return refuse("هذا الكورس غير مسند لهذا المشترك");
+        }
+        if (days.length > 0 && !subscriber_id && course.profiles.length > 1) {
+          return refuse(
+            `هذا الكورس مسند لأكثر من مشترك: ${course.profiles.map((p) => p.username).join("، ")} — حدّد المشترك المعني بـ subscriber_id`
+          );
+        }
+        /* A trainee trains on the copy their cycle took when it opened. Naming
+           them in the save is what carries the edit into it, as the builder does. */
+        const traineeId = days.length > 0 ? (subscriber_id ?? course.profiles[0]?.id) : undefined;
 
         const library = await exercisesNamedIn(days);
         const current = asDays(course.days_data);
@@ -680,10 +695,11 @@ function courseBuilderTools(server: McpServer) {
           courseId: course_id,
           name: name ?? course.name,
           description: goal ?? course.description ?? undefined,
+          traineeId,
           daysData: [...current.map((d) => edited.get(d.id) ?? d), ...added],
         });
         return saved.success
-          ? reply({ ...saved, removed_exercises: removed, assigned_to: course.profiles })
+          ? reply({ ...saved, removed_exercises: removed, assigned_to: course.profiles, cycle_updated_for: traineeId ?? null })
           : outcome(saved);
       })
   );

@@ -166,8 +166,9 @@ export async function ensureCurrentCycle(
         days_count: daysCount,
         /* The plan is copied, not pointed at: the cycle is performed against this
            copy, so reassigning or editing the course afterwards cannot re-label
-           weights already recorded against it. A new plan takes effect from the
-           next cycle. */
+           weights already recorded against it. An edit saved for this trainee
+           reaches only the days they have not started — see `refreshOpenCycle`
+           in the course builder's actions. */
         plan_data: planDays,
         training_sessions: {
           create: Array.from({ length: daysCount }, (_, i) => ({ day_number: i + 1 })),

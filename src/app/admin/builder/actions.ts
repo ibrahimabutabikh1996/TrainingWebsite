@@ -162,6 +162,45 @@ export async function loadCourseTemplateAction(courseId: string) {
   }
 }
 
+/**
+ * Carries an edited course into the cycle its trainee has open.
+ *
+ * A trainee trains on the copy their cycle took when it opened. A day they have
+ * recorded, or typed a weight into, stays in its place as they performed it; the
+ * rest of the edited course fills the other places in order. Closed cycles are
+ * never touched.
+ */
+async function refreshOpenCycle(traineeId: string, edited: Day[]) {
+  const cycle = await prisma.training_cycles.findFirst({
+    where: { profile_id: traineeId, completed_at: null },
+    select: {
+      id: true,
+      plan_data: true,
+      training_sessions: {
+        where: { OR: [{ performed_on: { not: null } }, { workout_logs: { some: { weight: { not: null } } } }] },
+        select: { day_number: true },
+      },
+    },
+  });
+  /* A cycle from before `plan_data` existed already reads the course itself. */
+  if (!cycle?.plan_data) return;
+
+  const current = asDays(cycle.plan_data);
+  const emptyDay = (): Day => ({ id: crypto.randomUUID(), muscles: [], exercises: [] });
+  const kept = new Map(
+    cycle.training_sessions.map((s) => [s.day_number - 1, current[s.day_number - 1] ?? emptyDay()])
+  );
+  /* An old row may hold days with no id; those are matched by their place. */
+  const keptIds = new Set([...kept].map(([index, d]) => d.id || edited[index]?.id));
+  const rest = edited.filter((d) => !keptIds.has(d.id));
+  const length = Math.max(kept.size + rest.length, ...[...kept.keys()].map((index) => index + 1));
+
+  await prisma.training_cycles.update({
+    where: { id: cycle.id },
+    data: { plan_data: Array.from({ length }, (_, i) => kept.get(i) ?? rest.shift() ?? emptyDay()) },
+  });
+}
+
 export async function saveCourseAction(data: {
   courseId?: string; // If editing
   name: string;
@@ -225,8 +264,20 @@ export async function saveCourseAction(data: {
       });
     }
 
+    /* Already on this course: an edit, not an assignment, so their cycle goes on. */
+    const alreadyOnIt =
+      !!data.traineeId &&
+      !!data.courseId &&
+      (
+        await prisma.profiles.findUnique({
+          where: { id: data.traineeId },
+          select: { current_course_id: true },
+        })
+      )?.current_course_id === data.courseId;
+    if (data.traineeId && alreadyOnIt) await refreshOpenCycle(data.traineeId, data.daysData);
+
     // If traineeId is provided, assign the course to the trainee
-    if (data.traineeId) {
+    if (data.traineeId && !alreadyOnIt) {
       /* All three writes commit together. Run separately, a failure partway
          left profiles.current_course_id pointing at a course with no active
          client_courses row, and nothing ever resynced the two. */
