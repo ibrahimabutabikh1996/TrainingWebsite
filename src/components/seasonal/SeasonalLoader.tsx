@@ -1,12 +1,16 @@
 "use client";
 import "./seasonal.css";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { seeded } from "./crystals";
 import { recallSeason } from "./season-memory";
+import { isPanel } from "./SeasonalLayer";
 
 const SnowCanvas = dynamic(() => import("./SnowCanvas"), { ssr: false });
+/* The dress of the "distant lights" effect, fetched only when it was the one on. */
+const DistantLights = dynamic(() => import("./DistantLights"), { ssr: false });
 
 /* The Christmas dress of the loading screens: the logo set inside a wreath,
  * and snow falling behind it. Shown only when the last visit found the
@@ -264,12 +268,36 @@ function LoaderSnow() {
   return snowing ? null : createPortal(<SnowCanvas />, document.body);
 }
 
+/* The same for the "distant lights" effect: its snow alone. */
+function LoaderSoftSnow() {
+  const [snowing, setSnowing] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the DOM on mount
+    setSnowing(document.querySelector(".dl-snow") !== null);
+  }, []);
+  return snowing ? null : createPortal(<DistantLights quiet />, document.body);
+}
+
 const noSubscription = () => () => {};
 
 export default function SeasonalLoader({ children }: { children?: ReactNode }) {
   // Off on the server, which cannot see the browser's storage; read on hydration.
-  const on = useSyncExternalStore(noSubscription, recallSeason, () => false);
-  if (!on) return <>{children}</>;
+  const season = useSyncExternalStore(noSubscription, recallSeason, () => null);
+  const pathname = usePathname() ?? "/";
+  /* With the distant lights, the panels keep the plain logo. The wreath is a
+     picture, not a drawing: it is there as soon as the logo is. */
+  if (season === "lights" && !isPanel(pathname)) {
+    return (
+      <>
+        <LoaderSoftSnow />
+        <div className="dl-loader">
+          <img className="dl-loader-wreath" src="/images/seasonal/loader-wreath.webp" alt="" width={720} height={720} />
+          {children}
+        </div>
+      </>
+    );
+  }
+  if (season !== "christmas") return <>{children}</>;
   return (
     <>
       <LoaderSnow />

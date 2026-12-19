@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getSeasonalFlags } from "@/app/seasonal-actions";
 import { rememberSeason } from "./season-memory";
 
@@ -19,6 +19,9 @@ import { rememberSeason } from "./season-memory";
  *  - /export-* — those pages are photographed into PDFs. */
 
 const SnowCanvas = dynamic(() => import("./SnowCanvas"), { ssr: false });
+/* The other seasonal effect, on its own switch. With both on, this one is shown
+   and the Christmas one is not. */
+const DistantLights = dynamic(() => import("./DistantLights"), { ssr: false });
 /* The store's dressing (lights, snow on the buttons and cards, Santa's sleigh):
    fetched only on /store, and only with the switch on. */
 const StoreChristmasDecor = dynamic(
@@ -30,10 +33,23 @@ function isExcluded(path: string) {
   return path === "/" || path.startsWith("/cms-preview") || path.startsWith("/export-");
 }
 
+/* The panels, where people work: the distant lights are toned down there. */
+export function isPanel(path: string) {
+  return path.startsWith("/admin") || path.startsWith("/dashboard");
+}
+
 export default function SeasonalLayer() {
   const pathname = usePathname() ?? "/";
   const excluded = isExcluded(pathname);
   const [on, setOn] = useState(false);
+  const [distantLights, setDistantLights] = useState(false);
+
+  /* The mark on <html> (MARK_SEASON) is for the page that was opened. Past it,
+     the loading screens are React's, and SeasonalLoader dresses them. */
+  const opened = useRef(pathname);
+  useLayoutEffect(() => {
+    if (pathname !== opened.current) delete document.documentElement.dataset.season;
+  }, [pathname]);
 
   /* Asked on every page, excluded ones too, because the answer is also kept
      for the loading screens (SeasonalLoader), which draw before any data. */
@@ -45,8 +61,11 @@ export default function SeasonalLayer() {
     let alive = true;
     getSeasonalFlags()
       .then((f) => {
-        rememberSeason(f.christmas);
-        if (alive) setOn(f.christmas);
+        const christmas = f.christmas && !f.distantLights;
+        rememberSeason(f.distantLights ? "lights" : christmas ? "christmas" : null);
+        if (!alive) return;
+        setOn(christmas);
+        setDistantLights(f.distantLights);
       })
       .catch(() => {});
     return () => {
@@ -54,6 +73,7 @@ export default function SeasonalLayer() {
     };
   }, []);
 
+  if (distantLights && !excluded) return <DistantLights quiet={isPanel(pathname)} />;
   if (!on || excluded) return null;
   return (
     <>

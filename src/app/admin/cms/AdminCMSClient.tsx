@@ -2106,6 +2106,15 @@ export default function AdminCMSClient({
                     label="تأثير الكريسماس (ثلج وزينة على الواجهة الرئيسية)"
                   />
                 </div>
+                <div className="ui-switch-row">
+                  <Switch
+                    checked={currentContent.distant_lights_active === "true"}
+                    onChange={(checked) =>
+                      setContentAr((prev: JsonRecord) => ({ ...prev, distant_lights_active: checked ? "true" : "false" }))
+                    }
+                    label="تأثير أضواء بعيدة (أضواء ناعمة وثلج على كامل الموقع، ويظهر بدل الكريسماس)"
+                  />
+                </div>
               </div>
             )}
 

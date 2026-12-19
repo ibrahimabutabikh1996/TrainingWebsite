@@ -1,0 +1,138 @@
+/* The "distant lights" effect — see DistantLights.tsx.
+ *
+ * Its warm light is a deliberate exception to the monochromatic-blue rule, like
+ * the Christmas bulbs: it lives here, scoped to the effect, and nothing else
+ * reads it. The blue lights and the snow come from the existing tokens. */
+.dl-layer {
+  --dl-warm-rgb: 255, 205, 120;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The lights: behind the page with the ambient glow, so glass frosts them. */
+.dl-back {
+  position: fixed;
+  z-index: -1;
+}
+
+/* The same lights over the hero's photograph, which hides the layer above.
+   With the hero's scrim (1), under its text (2). */
+.dl-hero {
+  position: absolute;
+  z-index: 1;
+}
+
+/* The snow: above page content, under the drawers, the bars and every window
+   — the same place `.xmas-overlay` takes in seasonal.css. */
+.dl-snow {
+  position: fixed;
+  z-index: 95;
+}
+
+/* ── Trees, garland, wreath and the snow off a pressed button ──
+   WinterTrees.tsx, WinterGarland.tsx and SnowBurst.tsx paint on canvases and
+   read their colours from here. The same exception as the warm light above:
+   scoped to the effect, read by nothing else. */
+.dl-winter {
+  --dl-fir-dark-rgb: 6, 24, 18;
+  --dl-fir-rgb: 26, 76, 56;
+  --dl-fir-light-rgb: 78, 138, 106;
+  --dl-holly-dark-rgb: 22, 58, 34;
+  --dl-holly-light-rgb: 122, 160, 96;
+  --dl-berry-light-rgb: 207, 74, 76;
+  --dl-berry-rgb: 156, 31, 42;
+  --dl-berry-dark-rgb: 71, 10, 20;
+  --dl-bark-light-rgb: 74, 58, 48;
+  --dl-bark-rgb: 20, 16, 14;
+  --dl-cone-dark-rgb: 34, 20, 14;
+  --dl-cone-rgb: 80, 52, 35;
+  --dl-cone-light-rgb: 176, 130, 92;
+  --dl-snow-deep-rgb: 44, 68, 100;
+  --dl-snow-shade-rgb: 104, 136, 176;
+  --dl-snow-rgb: 214, 227, 243;
+  --dl-snow-lit-rgb: 252, 254, 255;
+  --dl-haze-rgb: 26, 44, 66;
+  --dl-dusk-rgb: 6, 14, 28;
+  position: absolute;
+  pointer-events: none;
+}
+
+/* The trees stand along the bottom of the hero and of the window, and on top
+   of the footer's line. The box clips their sway, so it never widens the page. */
+.dl-trees {
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 1;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.dl-trees.is-drawn {
+  opacity: 1;
+}
+.dl-trees.is-footer {
+  inset-block-end: 100%;
+}
+/* Behind the window's words and buttons. */
+.dl-trees.is-promo {
+  z-index: -1;
+}
+/* What the trees on top of a footer are measured from. */
+.landing-wrapper footer,
+.st-root .st-footer {
+  position: relative;
+}
+.dl-trees-back,
+.dl-trees-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+
+/* With the hero's lights, under its text. */
+.dl-garland {
+  inset-inline: 0;
+  width: 100%;
+  z-index: 1;
+}
+
+/* The wreath on the landing page's window, and the pine on the store's. */
+.dl-wreath,
+.dl-pine {
+  max-width: none;
+  z-index: 1;
+}
+
+/* Over everything, the promotional window (99999) included. */
+.dl-burst {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 100000;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dl-trees-front {
+    animation: dl-sway 9s ease-in-out infinite alternate;
+  }
+  .dl-trees-back {
+    animation: dl-sway 13s ease-in-out infinite alternate-reverse;
+  }
+  .dl-wreath,
+  .dl-pine {
+    animation: dl-wreath-in var(--dur-slow) var(--ease-out) both;
+  }
+}
+@keyframes dl-sway {
+  from { transform: skewX(-0.45deg); }
+  to { transform: skewX(0.45deg); }
+}
+@keyframes dl-wreath-in {
+  from { opacity: 0; translate: 0 -6px; }
+  to { opacity: 1; translate: 0 0; }
+}

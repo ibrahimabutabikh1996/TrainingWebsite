@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 /* Lit Glass — the design system on top of the tokens in globals.css. See
    src/styles/lit/tokens.css for how the levels work. */
@@ -15,6 +16,7 @@ import { SITE_URL } from "@/lib/siteUrl";
 import GlassPointer from "@/components/GlassPointer";
 import SegmentSlide from "@/components/SegmentSlide";
 import SeasonalLayer from "@/components/seasonal/SeasonalLayer";
+import { MARK_SEASON } from "@/components/seasonal/season-memory";
 
 const SITE_NAME = "Ibrahim Abutabikh";
 const SITE_DESCRIPTION = "خطط تدريب وأنظمة غذائية مخصصة مع متابعة كاملة";
@@ -109,7 +111,7 @@ export const viewport: Viewport = {
    src/proxy.ts. */
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -128,9 +130,15 @@ export default function RootLayout({
    * a hash-only change in any case — see
    * next/dist/shared/lib/router/utils/disable-smooth-scroll.js, which is both
    * where the override lives and where the warning is gated to development. */
+  /* From src/proxy.ts: an inline script runs only if it carries it. */
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  /* `suppressHydrationWarning`: the script below marks <html> before React
+     reads it, and browsers hide a script's nonce from the page. */
   return (
-    <html lang="ar" dir="rtl" data-scroll-behavior="smooth">
+    <html lang="ar" dir="rtl" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
+        {/* The wreath on the first loading screen; see season-memory.ts. */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: MARK_SEASON }} />
         {/* The ambient light the glass frosts over, and the cursor's light on
             the cards. Renders three decorative layers; see the component. */}
         <GlassPointer />

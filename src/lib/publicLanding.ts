@@ -30,6 +30,7 @@ const GENERAL_VALUES = [
   "section_coach_active", "section_testimonials_active", "section_membership_active",
   "section_offers_active", "section_store_active", "section_contact_active",
   "coach_stats_active", "promo_popup_active", "store_button_active", "christmas_effect_active",
+  "distant_lights_active",
 ];
 
 const COACH_TEXTS = ["coach_eyebrow", "coach_title", "coach_name", "coach_cert", "coach_bio1", "coach_bio2"];
