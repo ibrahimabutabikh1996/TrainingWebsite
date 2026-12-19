@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, ChevronLeft, Package, ReceiptText, ShoppingBag, TrendingUp, Store, Wallet } from "lucide-react";
+import { requireAdminPage } from "@/lib/authGuard";
 import { prisma } from "@/lib/db";
 import { getAllProducts, isMissingTable } from "@/lib/store/catalog";
 import { formatIQD, isSoldOut, orderStatusLabel } from "@/lib/store/types";
@@ -23,6 +24,8 @@ async function getRevenue(): Promise<{ total: number; count: number }> {
 }
 
 export default async function StoreOverviewPage() {
+  /* Checked here too: the layout's check does not stop this page reading its data. */
+  await requireAdminPage();
   const [{ products }, orders, revenue] = await Promise.all([getAllProducts(), getOrders(200), getRevenue()]);
   const list = orders ?? [];
 
