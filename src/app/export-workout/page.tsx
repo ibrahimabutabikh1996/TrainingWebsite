@@ -1,7 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ownWorkScope, requireUserPage, sessionCan, sessionMaySeeTrainee, type Session } from "@/lib/authGuard";
+import { ownWorkScope, requireUserPage, sessionCan, sessionMaySeeTrainee, traineeScope, type Session } from "@/lib/authGuard";
 import { readIntakeData } from "@/lib/intakeData";
 import { subscriptionStartOf } from "@/lib/subscription";
 import ExportWorkoutClient from "@/app/export-workout/ExportWorkoutClient";
@@ -150,8 +150,8 @@ export default async function ExportWorkoutPage({
   /* The sheet says "تاريخ الاشتراك", and this printed `new Date()` — today,
      every time, on every branch. Never the date it claimed to be. It now comes
      off the profile like the rest of the header, and stays a dash when there is
-     no profile to read it from: a course opened from the library belongs to
-     nobody, and a made-up date on it would be worse than none. */
+     no profile to read it from: a course nobody is on belongs to nobody, and
+     a made-up date on it would be worse than none. */
   let startDateStr = "—";
   let weight = "—";
   let height = "—";
@@ -196,6 +196,21 @@ export default async function ExportWorkoutPage({
       const prof = await prisma.profiles.findUnique({ where: { id: profileId } });
       if (prof) ({ name: traineeName, startDate: startDateStr, weight, height, goal } =
           traineeHeader(prof));
+    } else {
+      /* The course library links with the course alone, so the header comes from
+         whoever is on it — among the trainees this session may see, or the
+         trainee's own profile. Several on one course leaves the dashes: the
+         sheet cannot tell which of them it is for. */
+      const onCourse = await prisma.profiles.findMany({
+        where: {
+          current_course_id: courseId,
+          ...(session.isAdmin || session.isStaff ? traineeScope(session) : { user_id: session.userId }),
+        },
+        select: { username: true, data: true, created_at: true },
+        take: 2,
+      });
+      if (onCourse.length === 1) ({ name: traineeName, startDate: startDateStr, weight, height, goal } =
+          traineeHeader(onCourse[0]));
     }
   } else if (cycleId) {
     const cycle = await prisma.training_cycles.findUnique({
