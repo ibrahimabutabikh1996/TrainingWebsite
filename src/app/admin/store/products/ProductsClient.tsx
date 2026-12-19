@@ -167,7 +167,7 @@ export default function ProductsClient({ initialProducts, isSample }: { initialP
                 <button type="button" className="sa-icon-btn" onClick={() => toggle(p, "is_active")} title={p.is_active ? "إخفاء من المتجر" : "إظهار في المتجر"} aria-label={p.is_active ? "إخفاء" : "إظهار"}>
                   {p.is_active ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                 </button>
-                <Link href={`/store/${p.slug}`} target="_blank" className="sa-icon-btn" title="عرض في المتجر" aria-label="عرض في المتجر">
+                <Link href={`/store/${p.slug}`} target="_blank" prefetch={false} className="sa-icon-btn" title="عرض في المتجر" aria-label="عرض في المتجر">
                   <ExternalLink aria-hidden="true" />
                 </Link>
                 <button type="button" className="sa-icon-btn sa-icon-btn--danger" onClick={() => remove(p)} title="حذف" aria-label={`حذف ${p.name}`}>

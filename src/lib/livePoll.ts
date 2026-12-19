@@ -40,3 +40,9 @@ export const LIVE_POLL_MS: number = Math.max(
    success. A server that is down, restarting or recompiling should not be asked
    the same question every few seconds by every open tab. */
 export const LIVE_BACKOFF_MAX_MS = 60_000;
+
+/* A page left open with nobody touching it: after this long without a pointer,
+   a key or a scroll it asks at the slower pace, and the first touch asks at once
+   and brings the normal pace back. Each question is a billed request. */
+export const LIVE_IDLE_AFTER_MS = 3 * 60_000;
+export const LIVE_IDLE_POLL_MS = 60_000;

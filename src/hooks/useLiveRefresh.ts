@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { LIVE_POLL_MS, LIVE_BACKOFF_MAX_MS } from "@/lib/livePoll";
+import { LIVE_POLL_MS, LIVE_BACKOFF_MAX_MS, LIVE_IDLE_AFTER_MS, LIVE_IDLE_POLL_MS } from "@/lib/livePoll";
 
 /**
  * Runs `onChange` when the data behind the page has moved.
@@ -16,10 +16,12 @@ import { LIVE_POLL_MS, LIVE_BACKOFF_MAX_MS } from "@/lib/livePoll";
  * function on every render, and depending on it would tear the timer down and
  * build it again each time — a poller that resets before it ever fires.
  *
- * Three things keep it quiet, and they matter on a small server:
+ * Four things keep it quiet, and they matter on a small server:
  *
  *   hidden tabs   a page nobody is looking at asks nothing, and checks once on
  *                 the way back so the answer is current the moment it is seen
+ *   idle pages    a page nobody has touched for a few minutes asks once a minute,
+ *                 and checks at once on the first touch
  *   backoff       a failed poll doubles the wait, to a minute, and resets on the
  *                 first success. A restarting or recompiling server is not
  *                 helped by every open tab asking again immediately
@@ -54,6 +56,9 @@ export function useLiveRefresh(
     let timer: ReturnType<typeof setTimeout> | null = null;
     let seen: string | null = null;
     let wait = LIVE_POLL_MS;
+    let lastActive = Date.now();
+
+    const isIdle = () => Date.now() - lastActive >= LIVE_IDLE_AFTER_MS;
 
     const schedule = (ms: number) => {
       if (stopped) return;
@@ -95,15 +100,28 @@ export function useLiveRefresh(
         wait = Math.min(wait * 2, LIVE_BACKOFF_MAX_MS);
       }
 
-      schedule(wait);
+      schedule(isIdle() ? Math.max(wait, LIVE_IDLE_POLL_MS) : wait);
     }
 
     /* Coming back to the tab is the moment the answer matters most, so ask at
        once rather than waiting out whatever remained of the interval. */
     const onVisible = () => {
-      if (document.visibilityState === "visible") schedule(0);
+      if (document.visibilityState !== "visible") return;
+      lastActive = Date.now();
+      schedule(0);
     };
     document.addEventListener("visibilitychange", onVisible);
+
+    /* The first touch after a quiet spell asks at once, like coming back to the
+       tab. Any other touch only records the time. */
+    const onActivity = () => {
+      const wasIdle = isIdle();
+      lastActive = Date.now();
+      if (wasIdle) schedule(0);
+    };
+    const activityEvents = ["pointermove", "pointerdown", "keydown", "scroll"] as const;
+    const listenerOptions = { capture: true, passive: true };
+    activityEvents.forEach((name) => document.addEventListener(name, onActivity, listenerOptions));
 
     schedule(0);
 
@@ -111,6 +129,7 @@ export function useLiveRefresh(
       stopped = true;
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      activityEvents.forEach((name) => document.removeEventListener(name, onActivity, listenerOptions));
     };
   }, [scope, id, enabled]);
 }

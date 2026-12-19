@@ -384,7 +384,7 @@ export default async function AdminOverviewPage() {
             ) : (
               <p className="ov-empty">يبدأ عرض الطلبات والمبيعات بعد تشغيل ملفات قاعدة بيانات المتجر.</p>
             )}
-            <Link href="/store" target="_blank" className="ov-store-open"><Store aria-hidden="true" /> فتح المتجر</Link>
+            <Link href="/store" target="_blank" prefetch={false} className="ov-store-open"><Store aria-hidden="true" /> فتح المتجر</Link>
           </section>
 
           <section className="admin-card ov-panel">

@@ -55,7 +55,7 @@ export default async function StoreOverviewPage() {
           <h1>لوحة المتجر</h1>
           <p>نظرة سريعة على المنتجات والطلبات.</p>
         </div>
-        <Link href="/store" target="_blank" className="btn-primary sa-btn">
+        <Link href="/store" target="_blank" prefetch={false} className="btn-primary sa-btn">
           <Store aria-hidden="true" /> فتح المتجر
         </Link>
       </header>
