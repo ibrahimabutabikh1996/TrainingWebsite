@@ -1528,6 +1528,12 @@ body::before {
   flex-shrink: 0;
   white-space: nowrap;
 }
+.price-row:has(.price-was) {
+  flex-wrap: wrap;
+}
+.price-row:has(.price-was) .price-label {
+  flex-basis: 100%;
+}
 .price-row:last-of-type {
   margin-bottom: 24px;
 }
