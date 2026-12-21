@@ -512,7 +512,7 @@ html:root:root:root:root:root .admin-mode-switch-option.is-active {
    Chips and filters — quiet at rest, edged when chosen
    -------------------------------------------------------------------------- */
 html:root:root:root:root:root :where(
-    .ui-chip, .chip, .st-chip, .st-option-btn, .dmp-chip, .bldr-pill
+    .ui-chip, .chip, .st-chip, .st-option-btn, .dmp-chip
 ) {
     border-color: var(--glass-border);
     background-color: var(--glass);
@@ -526,7 +526,7 @@ html:root:root:root:root:root :where(
 
 @media (hover: hover) {
     html:root:root:root:root:root :where(
-        .ui-chip, .chip, .st-chip, .st-option-btn, .dmp-chip, .bldr-pill
+        .ui-chip, .chip, .st-chip, .st-option-btn, .dmp-chip
     ):is(button, a, label, [role="button"]):hover {
         border-color: color-mix(in srgb, var(--primary) 45%, transparent);
         color: var(--text);
@@ -536,7 +536,7 @@ html:root:root:root:root:root :where(
 html:root:root:root:root:root :where(
     .ui-chip.is-active, .ui-chip[aria-pressed="true"],
     .chip[data-checked="true"], .st-chip.is-active, .st-option-btn.is-active,
-    .dmp-chip[aria-pressed="true"], .bldr-pill[aria-pressed="true"]
+    .dmp-chip[aria-pressed="true"]
 ) {
     border-color: color-mix(in srgb, var(--primary) 70%, transparent);
     background-color: var(--primary-soft);

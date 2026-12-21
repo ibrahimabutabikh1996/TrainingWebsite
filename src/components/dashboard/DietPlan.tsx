@@ -40,7 +40,7 @@ export function DietPlan({ profile }: { profile: UserProfile }) {
         <p className="dpv-none">{t("diet_none") || "لم يتم تحديد جدول غذائي لك حالياً من قِبل الكابتن."}</p>
       ) : (
         <div className="dpv-wrapper">
-          <div className="dpv-toolbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "14px", padding: "16px" }}>
+          <div className="dpv-toolbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "14px" }}>
             <div style={{ flex: "1 1 auto" }}>
               {plans.length > 1 ? (
                 <div className="dpv-tabs ui-segment" role="tablist" style={{ margin: 0 }}>

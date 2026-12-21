@@ -163,18 +163,9 @@ export function MonthSection({
   return (
     <div
       className="crm-modal-section"
-      style={{
-        background: "var(--bg2)",
-        padding: "24px",
-        borderRadius: "var(--radius-xl)",
-        /* `--border-strong`, not `--border`.
-           `--border` is #162235 and this sits on `--bg2` #15212E — seven units
-           apart, in the blue channel alone, so the outline of the tab was very
-           nearly the colour of what it was drawn on. `--border-strong` (#22334D)
-           already exists in the token set for the borders that have to be seen;
-           the three tabs of a month share it, and nothing outside them does. */
-        border: "1px solid var(--border-strong)",
-      }}
+      /* No frame: the month card already holds this, and its answers are boxes
+         of their own. The two sections after it are set apart by a line in
+         `--border-strong` and space, not by a card inside a card. */
       /* Neither the primary-coloured border nor `open={month.isCurrent}` is here
          any more, and both were right when they were written: the months were
          drawn as one list, and the one in progress had to be picked out of it.
@@ -185,23 +176,25 @@ export function MonthSection({
          All three tabs start closed, so opening a month gives a short list
          rather than a wall. */
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
+      {/* Each group is a part of the card holding this month — see "One way to
+          draw each level" in crm.css — and its answers are facts, one to a line. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         {groups.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.9rem" }}>
+          <p className="sub-note">
             لا توجد إجابات محفوظة لهذا الشهر.
           </p>
         ) : (
           groups.map((group) => (
-            <div key={group.id}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px", paddingBottom: "10px", borderBottom: "1px solid var(--border)" }}>
-                <Icon name={group.icon as IconName} style={{ color: "var(--primary)", fontSize: "20px" }} />
-                <span style={{ fontSize: "1.02rem", color: "var(--text)", fontWeight: 700 }}>{group.title}</span>
-              </div>
-              <div className="crm-stats-grid-small" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+            <div key={group.id} className="sub-part">
+              <h4 className="sub-part-head">
+                <Icon name={group.icon as IconName} />
+                <span className="sub-part-title">{group.title}</span>
+              </h4>
+              <div className="crm-stats-grid-small">
                 {group.fields.map((f) => (
                   <div key={f.key} className="crm-stat-box-small">
                     <span className="label">{f.label}</span>
-                    <span className="value" style={{ fontSize: "0.95rem", whiteSpace: "pre-wrap" }}>{f.value}</span>
+                    <span className="value" style={{ whiteSpace: "pre-wrap" }}>{f.value}</span>
                   </div>
                 ))}
               </div>
@@ -210,11 +203,11 @@ export function MonthSection({
         )}
 
         {/* That month's attachments, with that month's own delete target. */}
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px", paddingBottom: "10px", borderBottom: "1px solid var(--border)" }}>
-            <Icon name="inventory_2" style={{ color: "var(--primary)", fontSize: "20px" }} />
-            <span style={{ fontSize: "1.02rem", color: "var(--text)", fontWeight: 700 }}>المرفقات</span>
-          </div>
+        <div className="sub-part">
+          <h4 className="sub-part-head">
+            <Icon name="inventory_2" />
+            <span className="sub-part-title">المرفقات</span>
+          </h4>
 
           {otherFilesCount > 0 && (
             <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
@@ -236,9 +229,9 @@ export function MonthSection({
                       href={attachmentSrc(url) ?? undefined}
                       target="_blank"
                       rel="noreferrer"
-                      className="ui-btn ui-btn--ghost ui-btn--sm"
+                      className="ui-btn ui-btn--secondary"
                     >
-                      <Icon name={icon} style={{ fontSize: "20px" }} />
+                      <Icon name={icon} />
                       {label} {files.length > 1 ? idx + 1 : ""}
                     </a>
                     {canEdit && (
@@ -258,7 +251,7 @@ export function MonthSection({
           )}
 
           {attachmentCount === 0 && (
-            <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.9rem" }}>
+            <p className="sub-note">
               لا توجد مرفقات لهذا الشهر.
             </p>
           )}
@@ -282,12 +275,12 @@ export function MonthSection({
         </div>
 
         {bodyPhotos.length > 0 && (
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px", paddingBottom: "10px", borderBottom: "1px solid var(--border)" }}>
-              <Icon name="photo_library" style={{ color: "var(--primary)", fontSize: "20px" }} />
-              <span style={{ fontSize: "1.02rem", color: "var(--text)", fontWeight: 700 }}>صور التطور الجسدي</span>
-            </div>
-            <div className="crm-gallery-scroll" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "20px" }}>
+          <div className="sub-part">
+            <h4 className="sub-part-head">
+              <Icon name="photo_library" />
+              <span className="sub-part-title">صور التطور الجسدي</span>
+            </h4>
+            <div className="crm-gallery-scroll sub-photos">
               {bodyPhotos.map((url, idx) => {
                 /* Rendered only once the stored value resolves to an address we
                    recognise: a path becomes a request to the authorising
@@ -299,13 +292,14 @@ export function MonthSection({
                 <div key={url} className="crm-gallery-item" style={{ width: "100%", position: "relative" }}>
                   {src && (
                     <a href={src} target="_blank" rel="noreferrer">
-                      <img src={src} alt={`صورة ${idx + 1}`} loading="lazy" style={{ width: "100%", height: "280px", objectFit: "cover", borderRadius: "var(--radius-md)", border: "1px solid var(--border)" }} />
+                      <img src={src} alt={`صورة ${idx + 1}`} loading="lazy" className="sub-photo-img" style={{ width: "100%", objectFit: "cover", borderRadius: "var(--radius-md)", border: "1px solid var(--border)" }} />
                     </a>
                   )}
                   {/* Sits over the photo it deletes, so there is no chance of the
                       coach confirming against the wrong one. */}
                   {canEdit && (
                   <div
+                    className="sub-photo-tools"
                     style={{
                       position: "absolute",
                       insetInlineEnd: 10,

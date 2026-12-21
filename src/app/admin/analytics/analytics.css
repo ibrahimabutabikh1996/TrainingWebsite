@@ -6,7 +6,7 @@
 .an-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-10);
+  gap: var(--space-12);
   padding-bottom: var(--space-12);
 }
 
@@ -14,9 +14,8 @@
 
 .an-header h1 {
   margin: 0 0 var(--space-2);
-  font-family: var(--font-display);
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 400;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
   color: var(--admin-on-surface);
 }
@@ -24,54 +23,105 @@
 .an-lead {
   margin: 0;
   max-width: 60ch;
-  font-size: var(--text-base);
-  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 /* ─── Sections ─── */
 
+/* A section is one panel around all it holds, on a surface darker than the
+   cards inside it, so what belongs to it reads as inside it. */
 .an-section {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--glass-border);
+  background: rgba(var(--text-rgb), 0.025);
+}
+
+/* The section's colour (its tone class sets --primary) lights the head
+   only: a band fading from the icon's side, and the hairline under it. */
+.an-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-lg);
+  border-bottom: 1px solid rgba(var(--primary-rgb), 0.35);
+  background: linear-gradient(to left, rgba(var(--primary-rgb), 0.14), transparent 70%);
+}
+
+/* Grey has no system tone: the text colour, drawn fainter. */
+.an-section-head--grey {
+  --primary: var(--text-muted);
+  --primary-rgb: var(--text-rgb);
+  --primary-on-tint: var(--text-muted);
+  border-bottom-color: rgba(var(--text-rgb), 0.18);
+  background: linear-gradient(to left, rgba(var(--text-rgb), 0.06), transparent 70%);
+}
+
+.an-section-head > .ui-icon-tile .app-icon {
+  font-size: var(--icon-md);
+}
+
+.an-section-titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .an-section-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-bold);
   color: var(--text);
 }
 
-.an-section-title .app-icon {
-  font-size: 22px;
-  color: var(--primary-on-tint);
+.an-section-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
+/* Cards in a row stretch to one height; a long list scrolls in its card
+   (below) rather than drawing the card past its neighbours. */
 .an-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+}
+
+/* Two cards to a row: with `auto-fit` a full-width chart kept four tracks
+   open, and the cards beside each other took a quarter each. One below a
+   tablet. */
+@media (max-width: 767px) {
+  .an-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ─── Stat tiles ─── */
 
 .an-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  /* 170px lets the subscribers' seven fit one line inside the panel. */
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: var(--space-3);
 }
 
+/* One height for every tile on the page, whether its label takes one line
+   or two and whether it has a hint under it. */
 .an-stat {
   --tone: var(--primary);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  min-height: 136px;
   padding: var(--space-4);
   border-radius: var(--admin-radius-lg);
   border: 1px solid var(--admin-card-border);
@@ -138,11 +188,68 @@
   grid-column: 1 / -1;
 }
 
+.an-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.an-card-head > .ui-icon-tile .app-icon {
+  font-size: var(--icon-md);
+}
+
 .an-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
   color: var(--text);
+}
+
+.an-card-head > .ui-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A fact a line: its name muted at the start, its value at the end, a
+   hairline between, as the subscriber's page draws them. */
+.an-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.an-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.an-row + .an-row {
+  border-top: 1px solid var(--glass-border);
+}
+
+.an-row-label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.an-row-val {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.an-row-val.is-warn {
+  color: var(--warning-text);
 }
 
 .an-card-note {
@@ -151,11 +258,10 @@
   color: var(--text-muted);
 }
 
+/* Nothing to show says so in the card's middle, as on the overview. */
 .an-empty {
-  margin: 0;
+  margin: auto 0;
   padding: var(--space-6) var(--space-4);
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--border-strong);
   color: var(--text-muted);
   font-size: var(--text-sm);
   text-align: center;
@@ -272,13 +378,25 @@
 
 /* ─── People lists ─── */
 
+/* The lists scroll inside their card past about seven names, or seven bars. */
+.an-people,
+.an-card .an-bars {
+  max-height: 400px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
 .an-people {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.an-people li + li {
+  border-top: 1px solid var(--glass-border);
 }
 
 .an-person {
@@ -319,10 +437,12 @@
   font-weight: var(--weight-medium);
 }
 
+/* The row's value, at its end like `.an-row-val`. */
 .an-person-meta {
   flex: none;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
 }
 
 .an-person-meta.is-warning {
@@ -388,6 +508,15 @@
     gap: var(--space-8);
   }
 
+  .an-section {
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+  }
+
+  .an-section-head {
+    padding: var(--space-3);
+  }
+
   .an-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -396,6 +525,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-2);
+    min-height: 150px;
     padding: var(--space-3);
   }
 

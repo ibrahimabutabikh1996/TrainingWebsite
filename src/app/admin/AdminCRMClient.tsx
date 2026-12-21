@@ -13,6 +13,7 @@ import { Icon } from "@/components/Icon";
 import { CustomSelect } from "@/components/CustomSelect";
 import { DatePicker } from "@/components/DatePicker";
 import { formatTimestamp } from "@/lib/trainingDates";
+import { daysRemaining, isSubscriptionExpired } from "@/lib/subscription";
 import "./crm.css";
 import { normalizeArabic, arabicIncludes } from "@/lib/arabicSearch";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
@@ -407,7 +408,19 @@ export default function AdminCRMClient({
 
       if (filterRenewal === "pending" && data.renewal_pending !== true) return false;
 
-      if (filterAccount !== "all" && !!p.is_suspended !== (filterAccount === "suspended")) return false;
+      /* Read as the list's "الاشتراك" column reads it, so each choice is
+         one of its colours: "active" the green and amber, "expiring" the
+         amber, "expired" the red, "suspended" the grey. */
+      if (filterAccount !== "all") {
+        const endsAt = (p as Profile & { ends_at?: string | null }).ends_at ?? null;
+        const state = p.is_suspended ? "suspended" : endsAt && isSubscriptionExpired(endsAt) ? "expired" : "active";
+        if (filterAccount === "expiring") {
+          const left = daysRemaining(endsAt);
+          if (state !== "active" || left === null || left > 7) return false;
+        } else if (state !== filterAccount) {
+          return false;
+        }
+      }
 
       if (filterGender !== "all" && data.gender !== filterGender) return false;
 
@@ -511,13 +524,18 @@ export default function AdminCRMClient({
           
           <div className="crm-hero-header">
             <div className="crm-hero-title-group">
-              <h1 className="crm-hero-title">ادارة المشتركين</h1>
+              <h1 className="crm-hero-title">إدارة المشتركين</h1>
+              <p className="crm-hero-subtitle">
+                {filteredProfiles.length === totalSubscribers
+                  ? `${totalSubscribers} مشترك`
+                  : `${filteredProfiles.length} من أصل ${totalSubscribers} مشترك`}
+              </p>
             </div>
             <div className="crm-hero-stats-group">
               <InstallAppButton />
               <button 
                 onClick={() => setShowNotifications(true)}
-                className="ui-btn ui-btn--icon ui-btn--lg"
+                className="ui-btn ui-btn--icon"
                 style={{ position: "relative" }}
                 aria-label={unreadCount > 0 ? `الإشعارات (${unreadCount} غير مقروءة)` : "الإشعارات"}
                 aria-haspopup="dialog"
@@ -530,12 +548,6 @@ export default function AdminCRMClient({
                   </span>
                 )}
               </button>
-              <div className="crm-hero-stat">
-                <span className="stat-val">{filteredProfiles.length}</span>
-                <span className="stat-lbl">
-                  {filteredProfiles.length === totalSubscribers ? "إجمالي المتدربين" : `من أصل ${totalSubscribers} متدرب`}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -658,7 +670,7 @@ export default function AdminCRMClient({
               <Icon name="search" className="crm-search-icon" />
               <input 
                 type="text" 
-                placeholder="ابحث باسم المتدرب أو المعرف..." 
+                placeholder="ابحث باسم المشترك أو اسم المستخدم..." 
                 className="crm-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -700,49 +712,47 @@ export default function AdminCRMClient({
                 ]}
               />
               <button
+                type="button"
+                className={`ui-chip ${awaitingWork ? "is-active" : ""}`}
+                aria-pressed={awaitingWork}
+                onClick={() => setAwaitingWork((v) => !v)}
+                title="من ينقصه نظام تدريبي أو غذائي، أو عنده طلب تجديد بانتظار موافقتك"
+              >
+                <Icon name="hourglass" />
+                ينتظر عملي
+              </button>
+              <button
+                type="button"
+                className={`ui-chip ${showMoreFilters ? "is-active" : ""}`}
+                aria-expanded={showMoreFilters}
+                aria-controls="crm-more-filters"
+                onClick={() => setShowMoreFilters((v) => !v)}
+              >
+                فلترات إضافية
+                {moreFiltersCount > 0 && <span className="ui-count">{moreFiltersCount}</span>}
+                <Icon name={showMoreFilters ? "expand_less" : "expand_more"} />
+              </button>
+              <button
                 className="crm-export-btn"
                 onClick={handleExportToExcel}
                 title="تصدير المشتركين الظاهرين في الجدول إلى ملف اكسل"
               >
                 <Icon name="excel" />
-                تصدير اكسل
+                تصدير Excel
               </button>
             </div>
           </div>
 
-          {/* The everyday filter in view, the rest one press away. */}
-          <div className="crm-filter-bar">
-            <button
-              type="button"
-              className={`ui-chip ${awaitingWork ? "is-active" : ""}`}
-              aria-pressed={awaitingWork}
-              onClick={() => setAwaitingWork((v) => !v)}
-              title="من ينقصه نظام تدريبي أو غذائي، أو عنده طلب تجديد بانتظار موافقتك"
-            >
-              <Icon name="hourglass" />
-              ينتظر عملي
-            </button>
-            <button
-              type="button"
-              className={`ui-chip ${showMoreFilters ? "is-active" : ""}`}
-              aria-expanded={showMoreFilters}
-              aria-controls="crm-more-filters"
-              onClick={() => setShowMoreFilters((v) => !v)}
-            >
-              فلترات إضافية
-              {moreFiltersCount > 0 && <span className="ui-count">{moreFiltersCount}</span>}
-              <Icon name={showMoreFilters ? "expand_less" : "expand_more"} />
-            </button>
-            {anyFilterActive && (
-              <>
-                <span className="crm-filter-result">{filteredProfiles.length} نتيجة</span>
-                <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={clearFilters}>
-                  <Icon name="close" />
-                  مسح الفلترات
-                </button>
-              </>
-            )}
-          </div>
+          {/* Once anything is filtered, the way back. The count is in the
+              heading's line. */}
+          {anyFilterActive && (
+            <div className="crm-filter-bar">
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={clearFilters}>
+                <Icon name="close" />
+                مسح الفلترات
+              </button>
+            </div>
+          )}
 
           {showMoreFilters && (
             <div id="crm-more-filters" className="crm-more-filters">
@@ -801,7 +811,9 @@ export default function AdminCRMClient({
                   onChange={setFilterAccount}
                   options={[
                     { value: "all", label: "الكل" },
-                    { value: "active", label: "نشط" },
+                    { value: "active", label: "فعّال" },
+                    { value: "expiring", label: "ينتهي قريباً" },
+                    { value: "expired", label: "منتهي" },
                     { value: "suspended", label: "موقوف" },
                   ]}
                 />
@@ -882,7 +894,7 @@ export default function AdminCRMClient({
           {filteredProfiles.length === 0 ? (
             <div className="crm-empty-state">
               <Icon name="person_off" />
-              <p>لا يوجد متدربين مطابقين للبحث</p>
+              <p>لا يوجد مشتركون مطابقون للبحث</p>
             </div>
           ) : (
             <>
@@ -893,8 +905,9 @@ export default function AdminCRMClient({
                 <thead>
                   <tr>
                     <th scope="col" className="crm-table-rank">#</th>
-                    <th scope="col">المتدرب</th>
+                    <th scope="col">المشترك</th>
                     <th scope="col">الخطة</th>
+                    <th scope="col">الاشتراك</th>
                     <th scope="col">نوع الاشتراك</th>
                     <th scope="col">النظام التدريبي</th>
                     <th scope="col">النظام الغذائي</th>
@@ -924,6 +937,22 @@ export default function AdminCRMClient({
                       );
                     };
 
+                    /* Where the subscription stands: stopped by the coach, run
+                       out, close to running out, or running. `ends_at` comes
+                       from the page, measured as everywhere else. */
+                    const endsAt = (profile as Profile & { ends_at?: string | null }).ends_at ?? null;
+                    const left = daysRemaining(endsAt);
+                    const subscription = profile.is_suspended
+                      ? { tone: "is-muted", text: "موقوف" }
+                      : endsAt === null || left === null
+                        ? null
+                        : isSubscriptionExpired(endsAt)
+                          ? { tone: "is-bad", text: "منتهي" }
+                          : {
+                              tone: left <= 7 ? "is-pending" : "is-done",
+                              text: left === 1 ? "باقي يوم واحد" : left <= 10 ? `باقي ${left} أيام` : `باقي ${left} يوم`,
+                            };
+
                     /* The whole row opens the profile for a mouse. The name is
                        a real button so the keyboard has a tab stop: its click
                        bubbles to the row's handler, so it needs none of its
@@ -933,14 +962,15 @@ export default function AdminCRMClient({
                         <td className="crm-table-rank">{pageStart + i + 1}</td>
                         <td>
                           <div className="crm-table-person">
-                            <span className="crm-table-avatar">
-                              <Icon name="user_male" style={{ fontSize: 18 }} />
+                            <span className="crm-table-avatar" aria-hidden="true">
+                              {String(displayName ?? "").trim().charAt(0)}
                             </span>
                             <span className="crm-table-person-text">
                               <button type="button" className="crm-table-name" aria-label={`فتح ملف ${displayName}`}>
                                 {displayName}
                               </button>
-                              {data.fullname && profile.username && (
+                              {/* Only when it says something the name does not. */}
+                              {data.fullname && profile.username && profile.username.trim() !== String(data.fullname).trim() && (
                                 <span className="crm-table-username" dir="ltr">{profile.username}</span>
                               )}
                             </span>
@@ -978,8 +1008,22 @@ export default function AdminCRMClient({
                             {planNameFrom(planNames, data.plan, "غير محدد")}
                           </span>
                         </td>
+                        <td data-label="الاشتراك">
+                          {subscription ? (
+                            <span
+                              className={`crm-table-status ${subscription.tone}`}
+                              title={endsAt ? `ينتهي ${formatTimestamp(endsAt)}` : undefined}
+                            >
+                              {subscription.text}
+                            </span>
+                          ) : (
+                            <span className="crm-table-none">—</span>
+                          )}
+                        </td>
                         <td className="crm-table-muted" data-label="نوع الاشتراك">
-                          {data.plan_type === 'both' ? 'تدريبي + غذائي' :
+                          {/* No stored type reads as both, as the two plan
+                              columns beside it already read it. */}
+                          {data.plan_type === 'both' || !data.plan_type ? 'تدريبي + غذائي' :
                            data.plan_type === 'diet' ? 'غذائي فقط' :
                            data.plan_type === 'training' ? 'تدريبي فقط' : (data.plan_type || "—")}
                         </td>

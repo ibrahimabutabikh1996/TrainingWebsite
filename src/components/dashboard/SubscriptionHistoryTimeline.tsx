@@ -2,11 +2,10 @@
 
 import React, { useState } from "react";
 import type { JsonRecord, UserProfile, MonthlyArchive } from "@/types";
-import { Icon } from "@/components/Icon";
+import { Icon, type IconName } from "@/components/Icon";
 import toast from "react-hot-toast";
 import {
   deleteMonthHistoryAction,
-  deleteEntireHistoryAction,
   restoreHistoryAction,
 } from "@/app/admin/profile/actions";
 import { DEFAULT_PLAN_NAMES, type PlanNames } from "@/lib/planNames";
@@ -48,6 +47,10 @@ interface Props {
   /* False for a staff member who may look at a subscriber but not change
      their record: the delete and restore controls are not drawn. */
   canEdit?: boolean;
+  /* Which part of the record to draw: the months already over («السجل»), or
+     the course and diet («البرامج») or what was done («المتابعة») of the month
+     in progress. */
+  view?: "history" | "programs" | "progress";
 }
 
 export function SubscriptionHistoryTimeline({
@@ -57,6 +60,7 @@ export function SubscriptionHistoryTimeline({
   workoutLogs = [],
   trainedDays = [],
   canEdit = true,
+  view = "history",
 }: Props) {
   /* Only the subscriber's own details still open in place. The training sheet
      and the diet used to expand here too, each behind its own "view" button
@@ -74,66 +78,55 @@ export function SubscriptionHistoryTimeline({
   const history: MonthlyArchive[] = profile.monthlyHistory || [];
   const totalMonths = history.length || 1;
 
+  const emptyCard = (title: string, icon: IconName, note: string) => (
+    <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+      <div className="sub-sec-head">
+        <span className="ui-icon-tile"><Icon name={icon} /></span>
+        <h3 className="sub-sec-title">{title}</h3>
+      </div>
+      <p className="sub-note">{note}</p>
+    </section>
+  );
+
+  /* The record was cleared or never began. The history tab says so and offers
+     it back; the two tabs for the month in progress say only that there is none. */
   if (history.length === 0) {
     if (!isAdminView) return null;
+    if (view === "programs") return emptyCard("البرامج", "fitness_center", "لا يوجد شهر اشتراك جارٍ لعرض برامجه.");
+    if (view === "progress") return emptyCard("المتابعة", "monitoring", "لا يوجد شهر اشتراك جارٍ لعرض متابعته.");
+    const canRestore =
+      canEdit &&
+      ((Array.isArray(raw.deleted_months) && (raw.deleted_months as number[]).length > 0) ||
+        Boolean(raw.delete_all_history));
     return (
-      <section
-        className="dashboard-card"
-        style={{
-          padding: "36px",
-          textAlign: "center",
-          direction: "rtl",
-          fontFamily: "'Cairo', sans-serif",
-          marginTop: "16px",
-        }}
-      >
-        <div style={{ fontSize: "42px", marginBottom: "12px" }}>📭</div>
-        <h3
-          style={{
-            fontSize: "1.4rem",
-            fontWeight: 800,
-            color: "var(--text)",
-            marginBottom: "8px",
-          }}
-        >
-          السجل التاريخي للاعب فارغ أو تم حذفه
-        </h3>
-        <p
-          style={{
-            color: "var(--text-secondary)",
-            fontSize: "1rem",
-            maxWidth: "550px",
-            margin: "0 auto 24px auto",
-            lineHeight: "1.7",
-          }}
-        >
-          تم تفريغ أو حذف السجل التاريخي بالكامل من قبل المدرب، أو لا توجد
-          اشتراكات سابقة مسجلة لهذا اللاعب. تتيح لك الصلاحيات إمكانية الإبقاء
-          على البيانات أو استعادتها في أي وقت.
+      <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          <span className="ui-icon-tile"><Icon name="history" /></span>
+          <h3 className="sub-sec-title">السجل التاريخي</h3>
+        </div>
+        <p className="sub-note">
+          السجل التاريخي فارغ: إما حذفه المدرب، أو لا توجد أشهر سابقة لهذا المشترك.
         </p>
-        {canEdit && ((raw.deleted_months && (raw.deleted_months as number[]).length > 0) ||
-          raw.delete_all_history) && (
-          <button
-            type="button"
-            onClick={async () => {
-              if (
-                await confirmDialog(
-                  "هل أنت متأكد من استعادة السجل التاريخي والإبقاء على البيانات؟",
-                )
-              ) {
-                const res = await restoreHistoryAction(profile.id);
-                if (res.success) {
-                  toast.success("تم استعادة السجل التاريخي بنجاح!");
-                } else {
-                  toast.error(res.error || "فشل الاستعادة");
+        {canRestore && (
+          <div className="sub-btns">
+            <button
+              type="button"
+              onClick={async () => {
+                if (await confirmDialog("هل أنت متأكد من استعادة السجل التاريخي والإبقاء على البيانات؟")) {
+                  const res = await restoreHistoryAction(profile.id);
+                  if (res.success) {
+                    toast.success("تم استعادة السجل التاريخي بنجاح!");
+                  } else {
+                    toast.error(res.error || "فشل الاستعادة");
+                  }
                 }
-              }
-            }}
-            className="ui-btn ui-btn--primary"
-          >
-            <Icon name="restore" />
-            <span>استعادة السجل التاريخي (الإبقاء دون حذف)</span>
-          </button>
+              }}
+              className="ui-btn ui-btn--secondary"
+            >
+              <Icon name="restore" />
+              <span>استعادة السجل</span>
+            </button>
+          </div>
         )}
       </section>
     );
@@ -155,902 +148,318 @@ export function SubscriptionHistoryTimeline({
       )
     : [];
 
-  return (
-    <section
-      className="dashboard-card ui-card--featured"
-      style={{
-        padding: "32px",
-        direction: "rtl",
-        fontFamily: "'Cairo', sans-serif",
-        marginTop: "32px",
-        marginBottom: "24px",
-      }}
-    >
-      {/* Header & Overview Badge */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "20px",
-          flexWrap: "wrap",
-          borderBottom: "1px solid var(--border)",
-          paddingBottom: "24px",
-          marginBottom: "32px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "16px",
-            flex: "1 1 300px",
-          }}
-        >
-          <div className="ui-icon-tile ui-icon-tile--lg ui-icon-tile--lit">
-            <Icon name="view_timeline" />
-          </div>
-          <div>
-            <h2
-              style={{
-                fontSize: "1.65rem",
-                fontWeight: 800,
-                color: "var(--text)",
-                margin: "0 0 6px 0",
-                letterSpacing: "-0.3px",
-              }}
+  /* A month's own slices of the record, narrowed to its dates. `index` is the
+     position in `history` that the delete actions edit — the month still
+     running has no entry there, hence null. */
+  const sliceOf = (item: MonthlyArchive) => {
+    const recordIndex = recordMonths.findIndex((m) => m.monthNumber === item.monthNumber);
+    const recordMonth = recordIndex >= 0 ? recordMonths[recordIndex] : null;
+    return {
+      recordMonth,
+      monthRecord: recordMonth
+        ? { month: recordMonth, index: recordMonth.isCurrent ? null : recordIndex }
+        : null,
+      workoutRows: workoutLogs.filter((r) => withinMonth(r.session_date, item.startDate, item.endDate)),
+      trainedDays: trainedDays.filter((d) => withinMonth(d.date, item.startDate, item.endDate)),
+      weightLogs: allWeightLogs.filter((l) => withinMonth(l.date, item.startDate, item.endDate)),
+      /* The weight the trainee reported when this month began — the answer on
+         that month's own form, not their first ever. */
+      startWeight: recordMonth?.data?.weight as string | number | undefined,
+    };
+  };
+
+  const daysLabel = (n: number) => `${n} ${n >= 3 && n <= 10 ? "أيام" : "يوم"}`;
+  const dietName = (item: MonthlyArchive) =>
+    item.diet?.name === "النظام الأول" ? "نظامين للتغذية" : item.diet?.name || "نظامين للتغذية";
+
+  /* The month's course: its name and length, and the page its sheet is printed
+     from. Both keys go in the link, not just the course: the sheet prints the
+     subscriber's name, date, weight, height and goal across the top from the
+     profile. No course means no sheet, and that is said plainly. */
+  const coursePart = (item: MonthlyArchive) => (
+    <div className="sub-part">
+      <h4 className="sub-part-head">
+        <Icon name="fitness_center" />
+        <span className="sub-part-title">النظام التدريبي</span>
+        {item.workout?.daysCount ? <span className="ui-badge">{daysLabel(item.workout.daysCount)}</span> : null}
+      </h4>
+      {item.workout?.courseId ? (
+        <>
+          <ul className="sub-rows">
+            <li className="sub-row">
+              <span className="sub-row-label">الكورس</span>
+              <span className="sub-row-val">{item.workout.courseName}</span>
+            </li>
+          </ul>
+          <div className="sub-btns">
+            <a
+              href={`/export-workout?courseId=${item.workout.courseId}&profileId=${profile.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ui-btn ui-btn--secondary"
             >
-              سجل الاشتراك التاريخي والأنظمة السابقة
-            </h2>
-            {/* The strapline under the heading is gone — both arms of it. The
-                second was the non-admin wording, and this component is only ever
-                rendered with `isAdminView` set: the trainee's dashboard draws
-                TraineeProfileDetails instead. Deleting only the arm that shows
-                would have left a paragraph that renders nothing. */}
+              <Icon name="file_download" />
+              <span>فتح صفحة التحميل</span>
+            </a>
           </div>
-        </div>
+        </>
+      ) : (
+        <p className="sub-note">لم يُسند كورس لهذا الشهر.</p>
+      )}
+    </div>
+  );
 
-        {/* Duration counter pills */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            flexWrap: "wrap",
-          }}
+  const dietPart = (item: MonthlyArchive) => (
+    <div className="sub-part">
+      <h4 className="sub-part-head">
+        <Icon name="restaurant" />
+        <span className="sub-part-title">النظام الغذائي</span>
+      </h4>
+      <ul className="sub-rows">
+        <li className="sub-row">
+          <span className="sub-row-label">النظام</span>
+          <span className="sub-row-val">{dietName(item)}</span>
+        </li>
+      </ul>
+      <div className="sub-btns">
+        <a
+          href={`/export-diet?profileId=${profile.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ui-btn ui-btn--secondary"
         >
-          <div
-            className="ui-card ui-card--featured"
-            style={{
-              padding: "10px 18px",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-            }}
-          >
-            <Icon
-              name="calendar_month"
-              style={{ color: "var(--primary-on-tint)", fontSize: "22px" }}
-            />
-            <div>
-              <div
-                style={{
-                  fontSize: "0.75rem",
-                  color: "var(--text-secondary)",
-                  fontWeight: 600,
-                }}
-              >
-                إجمالي مدة الاشتراك
-              </div>
-              <div
-                style={{
-                  fontSize: "1.1rem",
-                  color: "var(--primary-on-tint)",
-                  fontWeight: 800,
-                }}
-              >
-                {totalMonths} أشهر
-              </div>
-            </div>
-          </div>
-
-          <div
-            className="ui-card"
-            style={{
-              padding: "10px 18px",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-            }}
-          >
-            <Icon
-              name="card_membership"
-              style={{ color: "var(--success-text)", fontSize: "22px" }}
-            />
-            <div>
-              <div
-                style={{
-                  fontSize: "0.75rem",
-                  color: "var(--text-secondary)",
-                  fontWeight: 600,
-                }}
-              >
-                تاريخ بدء الرحلة
-              </div>
-              <div
-                style={{
-                  fontSize: "1rem",
-                  color: "var(--text)",
-                  fontWeight: 700,
-                }}
-              >
-                {firstMonth?.startDate || "مسجل"}
-              </div>
-            </div>
-          </div>
-
-        </div>
+          <Icon name="file_download" />
+          <span>فتح صفحة التحميل</span>
+        </a>
       </div>
+    </div>
+  );
 
-      {isAdminView && canEdit && (
-        <div
-          className="ui-card"
-          style={{
-            padding: "20px 24px",
-            marginBottom: "28px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "16px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <span style={{ fontSize: "24px" }}>🛡️</span>
-            <div>
-              <div
-                style={{
-                  fontSize: "1.05rem",
-                  fontWeight: 800,
-                  color: "var(--text)",
-                }}
-              >
-                إدارة التحكم بالسجل التاريخي للمدرب
-              </div>
-            </div>
-          </div>
+  /* What the trainee did in a month: the weights lifted, the weigh-ins, and the
+     month's own answers and files. Each a part of whichever card holds it. */
+  const followParts = (item: MonthlyArchive, open: boolean) => {
+    const slice = sliceOf(item);
+    return (
+      <>
+        <WorkoutProgress
+          rows={slice.workoutRows}
+          trainedDays={slice.trainedDays}
+          calendarDays={trainedDays}
+          planDays={item.workout?.daysData}
+          emptyNote={`لم تُسجَّل أي أوزان تمارين خلال ${item.monthName}.`}
+          defaultOpen={open}
+        />
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              flexWrap: "wrap",
+        {/* Collapsed here rather than inside `WeightLog`, which the trainee's
+            dashboard also renders as a full page section. `embedded` only
+            drops the heading this summary already carries. */}
+        <details className="sub-part sub-month-info" open={open || undefined}>
+          <summary className="sub-part-head">
+            <Icon name="monitor_weight" />
+            <span className="sub-part-title">سجل الوزن الأسبوعي</span>
+            <span className="ui-badge">{slice.weightLogs.length} قراءة</span>
+            <Icon name="expand_more" className="sub-sec-chev" />
+          </summary>
+          <div style={{ marginTop: "var(--space-3)" }}>
+          <WeightLog
+            profile={{
+              id: profile.id,
+              weightLogs: slice.weightLogs,
+              /* The month's own opening weight, not the trainee's first ever:
+                 each renewal form carries the weight they were at when that
+                 month began, and that is what the chart starts from here. */
+              weight: slice.startWeight,
+              created_at: item.startDate || undefined,
+              raw_answers: slice.recordMonth?.data,
             }}
+            readonly
+            embedded
+          />
+          </div>
+        </details>
+
+        {/* The month's answers and files — the very component the standalone
+            "سجل الأشهر" panel was built from. Its groups are the parts. */}
+        {slice.monthRecord ? (
+          <div className="sub-part sub-month-info">
+            <MonthSection
+              month={slice.monthRecord.month}
+              monthIndex={slice.monthRecord.index}
+              profileId={profile.id}
+              planNames={planNames}
+              canEdit={canEdit}
+            />
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
+  const monthHead = (item: MonthlyArchive, extra?: React.ReactNode) => (
+    <>
+      <span className="ui-icon-tile">{item.monthNumber}</span>
+      <h3 className="sub-sec-title">
+        {item.monthName}
+        <span className="sub-sec-sub">من {item.startDate} إلى {item.endDate || "اليوم"}</span>
+      </h3>
+      {extra}
+    </>
+  );
+
+  const current = history.find((m) => m.status === "current") ?? null;
+
+  /* «البرامج»: the course and the diet of the month in progress. */
+  if (view === "programs") {
+    if (!current) return emptyCard("البرامج", "fitness_center", "لا يوجد شهر اشتراك جارٍ لعرض برامجه.");
+    return (
+      <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          {monthHead(current, <span className="ui-badge">الشهر الحالي</span>)}
+        </div>
+        {coursePart(current)}
+        {dietPart(current)}
+      </section>
+    );
+  }
+
+  /* «المتابعة»: what the trainee has done in the month in progress, open. */
+  if (view === "progress") {
+    if (!current) return emptyCard("المتابعة", "monitoring", "لا يوجد شهر اشتراك جارٍ لعرض متابعته.");
+    return (
+      <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          {monthHead(current, <span className="ui-badge">الشهر الحالي</span>)}
+        </div>
+        {followParts(current, true)}
+      </section>
+    );
+  }
+
+  /* «السجل»: the months already over, each closed until opened. The month in
+     progress has its own two tabs. */
+  const past = history.filter((m) => m.status !== "current");
+
+  return (
+    <>
+      <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          <span className="ui-icon-tile"><Icon name="history" /></span>
+          <h3 className="sub-sec-title">السجل التاريخي</h3>
+          {past.length > 0 && (
+            <span className="ui-badge">{past.length} {past.length >= 3 && past.length <= 10 ? "أشهر سابقة" : "شهر سابق"}</span>
+          )}
+        </div>
+        <ul className="sub-rows">
+          <li className="sub-row">
+            <span className="sub-row-label">مدة الاشتراك الكلية</span>
+            <span className="sub-row-val">{totalMonths} {totalMonths >= 3 && totalMonths <= 10 ? "أشهر" : "شهر"}</span>
+          </li>
+          <li className="sub-row">
+            <span className="sub-row-label">بداية الاشتراك</span>
+            <span className="sub-row-val">{firstMonth?.startDate || "--"}</span>
+          </li>
+        </ul>
+        {past.length === 0 && (
+          <p className="sub-note">لا توجد أشهر سابقة بعد. الشهر الحالي في تبويبي «البرامج» و«المتابعة».</p>
+        )}
+      </section>
+
+      {past.map((item) => {
+        const isOpen = openMonths[item.monthNumber] ?? false;
+        const isInfoOpen = selectedInfoMonth === item.monthNumber;
+        const toggle = () => setOpenMonths((prev) => ({ ...prev, [item.monthNumber]: !isOpen }));
+
+        return (
+          <section
+            key={item.monthNumber}
+            className="ui-card sub-card"
+            style={{ display: "flex", flexDirection: "column" }}
           >
-            <button
-              type="button"
-              onClick={async () => {
-                if (
-                  await confirmDialog(
-                    "هل أنت متأكد من مسح وحذف السجل التاريخي والأنظمة السابقة بالكامل لهذا المتدرب؟",
-                  )
-                ) {
-                  const res = await deleteEntireHistoryAction(profile.id);
-                  if (res.success) {
-                    toast.success("تم حذف السجل بالكامل بنجاح!");
-                  } else {
-                    toast.error(res.error || "فشل مسح السجل");
-                  }
+            <div
+              className={`sub-sec-head is-toggle${isOpen ? "" : " is-closed"}`}
+              role="button"
+              tabIndex={0}
+              aria-expanded={isOpen}
+              onClick={toggle}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  toggle();
                 }
               }}
-              className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
             >
-              <Icon name="delete_forever" />
-              <span>حذف السجل بالكامل</span>
-            </button>
-
-            {((raw.deleted_months &&
-              (raw.deleted_months as number[]).length > 0) ||
-              raw.delete_all_history) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (
-                    await confirmDialog(
-                      "هل تريد استعادة السجل التاريخي المحذوف والإبقاء عليه دون حذف؟",
-                    )
-                  ) {
-                    const res = await restoreHistoryAction(profile.id);
-                    if (res.success) {
-                      toast.success(
-                        "تم استعادة السجل التاريخي والإبقاء عليه بنجاح!",
-                      );
-                    } else {
-                      toast.error(res.error || "فشل استعادة السجل");
-                    }
-                  }
-                }}
-                className="ui-btn ui-btn--primary ui-btn--sm"
-              >
-                <Icon name="restore" />
-                <span>استعادة السجل المحذوف (الإبقاء دون حذف)</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Months Timeline Cards */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-        {history.map((item) => {
-          const isInfoOpen = selectedInfoMonth === item.monthNumber;
-
-          /* This month's own three slices.
-           *
-             `monthIndex` is the position in `history` that the delete actions
-             edit — the month still running has no entry there, hence null. */
-          const recordIndex = recordMonths.findIndex(
-            (m) => m.monthNumber === item.monthNumber,
-          );
-          const recordMonth = recordIndex >= 0 ? recordMonths[recordIndex] : null;
-          const monthRecord = recordMonth
-            ? {
-                month: recordMonth,
-                index: recordMonth.isCurrent ? null : recordIndex,
-              }
-            : null;
-
-          const monthWorkoutRows = workoutLogs.filter((r) =>
-            withinMonth(r.session_date, item.startDate, item.endDate),
-          );
-          const monthTrainedDays = trainedDays.filter((d) =>
-            withinMonth(d.date, item.startDate, item.endDate),
-          );
-          const monthWeightLogs = allWeightLogs.filter((l) =>
-            withinMonth(l.date, item.startDate, item.endDate),
-          );
-          /* The weight the trainee reported when this month began — the answer
-             on that month's own form, not their first ever. */
-          const monthStartWeight = recordMonth?.data?.weight as
-            | string
-            | number
-            | undefined;
-          const isCurrentMonth = item.status === "current";
-          const isMonthOpen =
-            openMonths[item.monthNumber] !== undefined
-              ? openMonths[item.monthNumber]
-              : isCurrentMonth;
-
-          return (
-            <div
-              key={item.monthNumber}
-              className={`ui-card${isCurrentMonth ? " ui-card--featured" : ""}`}
-              style={{
-                padding: 0,
-                overflow: "hidden",
-              }}
-            >
-              {/* Month Header Bar - Clickable Accordion Header */}
-              <div
-                onClick={() => {
-                  setOpenMonths((prev) => ({
-                    ...prev,
-                    [item.monthNumber]:
-                      prev[item.monthNumber] !== undefined
-                        ? !prev[item.monthNumber]
-                        : !isCurrentMonth,
-                  }));
-                }}
-                style={{
-                  background: isCurrentMonth
-                    ? "linear-gradient(90deg, color-mix(in srgb, var(--primary) 20%, var(--bg3)), var(--bg3))"
-                    : "var(--bg3)",
-                  padding: "18px 24px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                  flexWrap: "wrap",
-                  borderBottom: isMonthOpen
-                    ? "1px solid var(--border)"
-                    : "none",
-                  cursor: "pointer",
-                  userSelect: "none",
-                  transition: "background 0.2s ease",
-                }}
-              >
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "12px" }}
-                >
-                  <span
-                    className={`ui-avatar${isCurrentMonth ? " is-active" : ""}`}
-                    style={{
-                      width: "38px",
-                      height: "38px",
-                      fontSize: "1.05rem",
-                    }}
-                  >
-                    {item.monthNumber}
-                  </span>
-                  <div>
-                    <h3
-                      style={{
-                        fontSize: "1.3rem",
-                        fontWeight: 800,
-                        color: "var(--text)",
-                        margin: 0,
-                      }}
-                    >
-                      {item.monthName}
-                    </h3>
-                    <span
-                      style={{
-                        fontSize: "0.82rem",
-                        color: "var(--text-secondary)",
-                        display: "block",
-                      }}
-                    >
-                      من {item.startDate} إلى {item.endDate}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  {isAdminView && canEdit && (
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--sm timeline-danger-btn"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (
-                          await confirmDialog(
-                            `هل أنت متأكد من حذف ( ${item.monthName} ) من السجل التاريخي للاعب؟`,
-                          )
-                        ) {
-                          const res = await deleteMonthHistoryAction(
-                            profile.id,
-                            item.monthNumber,
-                          );
-                          if (res.success) {
-                            toast.success(
-                              `تم حذف ${item.monthName} من السجل بنجاح!`,
-                            );
-                          } else {
-                            toast.error(res.error || "فشل الحذف");
-                          }
-                        }
-                      }}
-                      title="حذف بيانات هذا الشهر من السجل التاريخي"
-                    >
-                      <Icon name="delete" />
-                      <span>حذف هذا الشهر من السجل</span>
-                    </button>
-                  )}
-                  {isCurrentMonth ? (
-                    <span className="ui-badge">
-                      <Icon name="emoji_events" style={{ fontSize: "16px" }} />
-                      الشهر الحالي (نشط)
-                    </span>
-                  ) : (
-                    <span className="ui-badge tone-success">
-                      <Icon name="check_circle" style={{ fontSize: "16px" }} />
-                      دورة مكتملة ومؤرشفة
-                    </span>
-                  )}
-                  <div
-                    style={{
-                      width: "36px",
-                      height: "36px",
-                      borderRadius: "var(--radius-circle)",
-                      background: "var(--bg4)",
-                      border: "1px solid var(--border)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: isMonthOpen ? "var(--primary)" : "var(--muted)",
-                      transition: "transform 0.3s ease, color 0.3s ease",
-                      transform: isMonthOpen
-                        ? "rotate(180deg)"
-                        : "rotate(0deg)",
-                    }}
-                    title={isMonthOpen ? "إخفاء التفاصيل" : "عرض التفاصيل"}
-                  >
-                    <Icon name="expand_more" style={{ fontSize: "24px" }} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Accordion Body - Shown only when isMonthOpen is true */}
-              {isMonthOpen && (
-                <div>
-                  {/* Workout & Diet Cards inside Month */}
-                  <div
-                    style={{
-                      padding: "24px",
-                      display: "grid",
-                      /* `min(280px, 100%)`, not a bare 280px. A bare minimum is
-                         a floor the track cannot go under even when the
-                         container is narrower than it, so on a 320px phone
-                         these columns resolved to 280px inside about 200px of
-                         room — and the month card above sets `overflow: hidden`
-                         to clip its own rounded header, which turned the
-                         overflow into 103px of silently unreachable content:
-                         the subscriber's name, and both "open the download
-                         page" buttons. `min()` lets the floor collapse to the
-                         container on screens narrower than the floor, which is
-                         the same fix `.home-stats-grid` and `.ui-grid-2`
-                         already use. Above 280px nothing changes. */
-                      gridTemplateColumns:
-                        "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
-                      gap: "20px",
-                    }}
-                  >
-                    {/* Workout Plan Box */}
-                    <div
-                      className="timeline-card ui-card"
-                      style={{
-                        padding: "22px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "18px",
-                        "--t-color-idle": "var(--primary)",
-                      } as React.CSSProperties}
-                    >
-                      <div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "12px",
-                            marginBottom: "14px",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "10px",
-                            }}
-                          >
-                            <Icon
-                              name="fitness_center"
-                              style={{
-                                fontSize: "24px",
-                                color: "var(--primary-on-tint)",
-                              }}
-                            />
-                            <span
-                              style={{
-                                fontWeight: 800,
-                                color: "var(--text)",
-                                fontSize: "1.15rem",
-                              }}
-                            >
-                              النظام التدريبي
-                            </span>
-                          </div>
-                          <span className="ui-badge">
-                            {item.workout?.daysCount
-                              ? `${item.workout.daysCount} أيام بالدورة`
-                              : "جدول تمارين مجدول"}
-                          </span>
-                        </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "1rem",
-                            color: "var(--text)",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {item.workout?.courseName ||
-                            "جدول التمارين المخصص من الكابتن إبراهيم"}
-                        </p>
-                      </div>
-
-                      <div className="timeline-card-actions">
-                        {/* No course assigned to this month means there is no
-                            training sheet to print. This used to fall back to
-                            /export-profile — the trainee's measurements and
-                            questionnaire, which is not a training programme and
-                            is not what the button says it is. Saying so plainly
-                            is better than opening the wrong page. */}
-                        {item.workout?.courseId ? (
-                          /* Both keys, not just the course.
-                             The sheet prints "الاسم / تاريخ الاشتراك / الوزن /
-                             الطول / الهدف" across the top, and the page fills
-                             those from the profile — so a link carrying only the
-                             course produced a correct programme under a header
-                             that read "المشترك" and three dashes. Passing the
-                             profile too is what puts the subscriber on their own
-                             sheet. `traineeMayPrint` now checks every key it is
-                             given, so naming the profile here cannot widen what
-                             the caller may print. */
-                          <a
-                            href={`/export-workout?courseId=${item.workout.courseId}&profileId=${profile.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="timeline-card-btn"
-                            style={{
-                              flex: 1,
-                              height: "46px",
-                              padding: "0 16px",
-                              fontWeight: 800,
-                              fontSize: "0.94rem",
-                              textDecoration: "none",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: "8px",
-                              whiteSpace: "nowrap",
-                              "--t-color-idle": "var(--primary)",
-                            } as React.CSSProperties}
-                            title="فتح صفحة تحميل النظام التدريبي"
-                          >
-                            <Icon name="fitness_center" style={{ fontSize: "22px" }} />
-                            <span>فتح صفحة التحميل</span>
-                          </a>
-                        ) : (
-                          <span
-                            style={{
-                              flex: 1,
-                              height: "46px",
-                              padding: "0 16px",
-                              borderRadius: "var(--radius-lg)",
-                              background: "var(--bg2)",
-                              color: "var(--text-secondary)",
-                              border: "1px dashed var(--border)",
-                              fontWeight: 700,
-                              fontSize: "0.9rem",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: "8px",
-                              whiteSpace: "nowrap",
-                            }}
-                            title="لا يوجد كورس مُسنَد لهذا الشهر"
-                          >
-                            <Icon name="fitness_center" style={{ fontSize: "20px" }} />
-                            <span>لم يُسند كورس لهذا الشهر</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Diet Plan Box */}
-                    <div
-                      className="timeline-card ui-card tone-success"
-                      style={{
-                        padding: "22px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "18px",
-                        "--t-color-idle": "var(--success-text)",
-                      } as React.CSSProperties}
-                    >
-                      <div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "12px",
-                            marginBottom: "14px",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "10px",
-                            }}
-                          >
-                            <Icon
-                              name="restaurant"
-                              style={{
-                                fontSize: "24px",
-                                color: "var(--success-text)",
-                              }}
-                            />
-                            <span
-                              style={{
-                                fontWeight: 800,
-                                color: "var(--text)",
-                                fontSize: "1.15rem",
-                              }}
-                            >
-                              النظام الغذائي
-                            </span>
-                          </div>
-                          <span className="ui-badge">
-                            {/* Was a calorie figure with this as its fallback,
-                                and the figure never arrived: neither builder of
-                                this timeline — the panel's nor the export's —
-                                sets `diet.calories`, so the branch had been
-                                dead since it was written. The macros behind it
-                                are no longer collected either. */}
-                            نظام غذائي مخصص
-                          </span>
-                        </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "1rem",
-                            color: "var(--text)",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {item.diet?.name === "النظام الأول"
-                            ? "نظامين للتغذية"
-                            : item.diet?.name || "نظامين للتغذية"}
-                        </p>
-                      </div>
-
-                      <div className="timeline-card-actions">
-                        <a
-                          href={`/export-diet?profileId=${profile.id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="timeline-card-btn"
-                          style={{
-                            flex: 1,
-                            height: "46px",
-                            padding: "0 16px",
-                            fontWeight: 800,
-                            fontSize: "0.94rem",
-                            textDecoration: "none",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "8px",
-                            whiteSpace: "nowrap",
-                            "--t-color-idle": "var(--success-text)",
-                          } as React.CSSProperties}
-                          title="فتح صفحة تحميل النظام الغذائي"
-                        >
-                          <Icon name="restaurant" style={{ fontSize: "22px" }} />
-                          <span>فتح صفحة التحميل</span>
-                        </a>
-                      </div>
-                    </div>
-
-                    {/* Comprehensive Data & Measurements Box */}
-                    {/* Shown in every month, not only the first.
-                        It was restricted to month one while it held a single
-                        profile-wide dump of the intake answers — one copy of
-                        which was enough. It now holds that month's own record,
-                        so every month has one. */}
-                      <div
-                        className={`timeline-card ui-card tone-danger${isInfoOpen ? " ui-card--featured" : ""}`}
-                        style={{
-                          padding: "22px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "18px",
-                        "--t-color-idle": "var(--error-text)",
-                      } as React.CSSProperties}
-                    >
-                      <div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "12px",
-                            marginBottom: "14px",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "10px",
-                            }}
-                          >
-                            <Icon
-                              name="description"
-                              style={{ fontSize: "24px", color: "var(--error-text)" }}
-                            />
-                            <span
-                              style={{
-                                fontWeight: 800,
-                                color: "var(--text)",
-                                fontSize: "1.15rem",
-                              }}
-                            >
-                              معلومات المشترك
-                            </span>
-                          </div>
-                          <span className="ui-badge">
-                            ملف متكامل
-                          </span>
-                        </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "1rem",
-                            color: "var(--text)",
-                            fontWeight: 700,
-                          }}
-                        >
-                          المعلومات الهيكلية، القياسات الجسدية والاستبيان
-                        </p>
-                      </div>
-
-                      <div className="timeline-card-actions">
-                        <button
-                          onClick={() =>
-                            setSelectedInfoMonth(
-                              isInfoOpen ? null : item.monthNumber,
-                            )
-                          }
-                          className="timeline-card-btn"
-                          style={{
-                            flex: 1,
-                            height: "46px",
-                            padding: "0 16px",
-                            fontWeight: 800,
-                            fontSize: "0.94rem",
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "8px",
-                            whiteSpace: "nowrap",
-                            "--t-color-idle": "var(--error-text)",
-                          } as React.CSSProperties}
-                          title={isInfoOpen ? "إخفاء المعلومات" : "عرض المعلومات"}
-                        >
-                          <Icon
-                            name={isInfoOpen ? "close" : "description"}
-                            style={{ fontSize: "22px" }}
-                          />
-                          <span>
-                            {isInfoOpen ? "إخفاء المعلومات" : "عرض المعلومات"}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* This month's own record: its answers and attachments, the
-                      weights lifted during it, and the weigh-ins recorded in it.
-                      Everything here is narrowed to the month's own dates, so a
-                      month is read on its own rather than against a running
-                      total — see `monthWindow`. */}
-                  {isInfoOpen && (
-                    <div
-                      style={{
-                        background: "var(--bg2)",
-                        borderTop: "1px solid var(--border)",
-                        padding: "24px",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "24px",
-                      }}
-                    >
-                      {/* No heading and no close button of its own.
-                          Both repeated what was already directly above: the card
-                          that opens this panel names the month, and its button
-                          reads "إخفاء المعلومات" and calls the same
-                          `setSelectedInfoMonth(null)` this one did. The month is
-                          named by the timeline header above this panel, which is
-                          why the record below no longer opens with a tab of its
-                          own repeating that name: its answers and files are
-                          shown straight away. */}
-
-                      {/* The month's answers and files — the very component the
-                          standalone "سجل الأشهر" panel was built from, so the two
-                          cannot drift into showing a month differently. */}
-                      {monthRecord ? (
-                        <MonthSection
-                          month={monthRecord.month}
-                          monthIndex={monthRecord.index}
-                          profileId={profile.id}
-                          planNames={planNames}
-                          canEdit={canEdit}
-                        />
-                      ) : null}
-
-                      <WorkoutProgress
-                        rows={monthWorkoutRows}
-                        trainedDays={monthTrainedDays}
-                        calendarDays={trainedDays}
-                        planDays={item.workout?.daysData}
-                        emptyNote={`لم تُسجَّل أي أوزان تمارين خلال ${item.monthName}.`}
-                      />
-
-                      {/* Wrapped here rather than inside `WeightLog`, which the
-                          trainee's dashboard also renders as a full page section
-                          — collapsing it there is not wanted. The tab is the
-                          caller's decision, so it is made at the call site, and
-                          `embedded` only drops the heading this summary already
-                          carries. */}
-                      <details
-                        className="crm-modal-section"
-                        style={{
-                          background: "var(--bg2)",
-                          padding: "24px",
-                          borderRadius: "var(--radius-xl)",
-                          /* Matches its two siblings — see `MonthSection`. */
-                          border: "1px solid var(--border-strong)",
-                        }}
-                      >
-                        <summary
-                          className="crm-modal-section-title"
-                          style={{
-                            margin: 0,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "12px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <Icon
-                              name="monitor_weight"
-                              style={{ color: "var(--primary)", fontSize: "24px" }}
-                            />
-                            <span
-                              style={{ fontSize: "1.2rem", color: "var(--text)", fontWeight: 700 }}
-                            >
-                              سجل الوزن الأسبوعي
-                            </span>
-                            <span
-                              className="crm-tag"
-                              style={{ fontSize: "0.8rem", padding: "2px 10px", borderRadius: "var(--radius-lg)" }}
-                            >
-                              {monthWeightLogs.length} قراءة
-                            </span>
-                          </div>
-                          <Icon
-                            name="expand_more"
-                            className="accordion-icon"
-                            style={{ color: "var(--text-muted)" }}
-                          />
-                        </summary>
-
-                        <div style={{ marginTop: "24px" }}>
-                          <WeightLog
-                            profile={{
-                              id: profile.id,
-                              weightLogs: monthWeightLogs,
-                              /* The month's own opening weight, not the trainee's
-                                 first ever: each renewal form carries the weight
-                                 they were at when that month began, and that is
-                                 what the chart should start from here. */
-                              weight: monthStartWeight,
-                              created_at: item.startDate || undefined,
-                            }}
-                            readonly
-                            embedded
-                          />
-                        </div>
-                      </details>
-                    </div>
-                  )}
-                </div>
+              {monthHead(
+                item,
+                <>
+                  <span className="ui-badge tone-success">مكتمل</span>
+                  <Icon name="expand_more" className="sub-sec-chev" />
+                </>,
               )}
             </div>
-          );
-        })}
-      </div>
-    </section>
+
+            {isOpen && (
+              <>
+                {coursePart(item)}
+                {dietPart(item)}
+
+                <div className="sub-part">
+                  <h4 className="sub-part-head">
+                    <Icon name="monitoring" />
+                    <span className="sub-part-title">متابعة الشهر</span>
+                  </h4>
+                  <p className="sub-part-desc">التمارين والوزن والإجابات والمرفقات والصور لهذا الشهر.</p>
+                  <div className="sub-btns">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInfoMonth(isInfoOpen ? null : item.monthNumber)}
+                      className={`ui-btn ${isInfoOpen ? "ui-btn--primary" : "ui-btn--secondary"}`}
+                    >
+                      <Icon name={isInfoOpen ? "close" : "visibility"} />
+                      <span>{isInfoOpen ? "إخفاء المتابعة" : "عرض المتابعة"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {isInfoOpen && followParts(item, false)}
+
+                {isAdminView && canEdit && (
+                  <div className="sub-part">
+                    <h4 className="sub-part-head">
+                      <Icon name="delete" />
+                      <span className="sub-part-title">حذف هذا الشهر</span>
+                    </h4>
+                    <p className="sub-part-desc">يخفي هذا الشهر من السجل، ويمكن استعادته من تبويب «الحساب».</p>
+                    <div className="sub-btns">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--danger"
+                        style={{ color: "var(--error-text)" }}
+                        onClick={async () => {
+                          if (
+                            await confirmDialog(
+                              `هل أنت متأكد من حذف ( ${item.monthName} ) من السجل التاريخي للاعب؟`,
+                            )
+                          ) {
+                            const res = await deleteMonthHistoryAction(profile.id, item.monthNumber);
+                            if (res.success) {
+                              toast.success(`تم حذف ${item.monthName} من السجل بنجاح!`);
+                            } else {
+                              toast.error(res.error || "فشل الحذف");
+                            }
+                          }
+                        }}
+                      >
+                        <Icon name="delete" />
+                        <span>حذف من السجل</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        );
+      })}
+    </>
   );
 }

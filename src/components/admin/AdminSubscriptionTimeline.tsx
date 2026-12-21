@@ -1,4 +1,4 @@
-import React from "react";
+import React, { cache } from "react";
 import { prisma } from "@/lib/db";
 import { asMeals, type DietPlan } from "@/types/diet";
 import { readIntakeData } from "@/lib/intakeData";
@@ -7,9 +7,8 @@ import { activityLabel, answerLabel, answerList } from "@/lib/formLabels";
 import { planNameFrom, type PlanNames } from "@/lib/planNames";
 import { buildSubscriptionMonths } from "@/lib/subscriptionMonths";
 import type { MonthlyArchive, UserProfile, JsonRecord } from "@/types";
-import type { Day } from "@/types/admin";
+import { isSupersetExercise, type Day } from "@/types/admin";
 import { SubscriptionHistoryTimeline } from "@/components/dashboard/SubscriptionHistoryTimeline";
-import { Icon } from "@/components/Icon";
 import type { WorkoutLogRow } from "@/components/admin/WorkoutProgress";
 import type { TrainedDay } from "@/components/dashboard/TrainingCalendarMonth";
 
@@ -119,6 +118,48 @@ async function loadTimeline({ profileId, planNames, madeBy }: Props) {
       console.error("Failed to load workout logs:", error);
     }
 
+    /* The muscle each logged exercise works, read from the exercise itself in
+       the library — not from the course, which may since have dropped or
+       replaced it. An exercise the trainee's courses still hold names its
+       library row exactly (`refId`); one they no longer hold is found by its
+       name, the oldest row first when two share it. Failure leaves the rows
+       without a muscle, and the card falls back to the course's copy. */
+    if (workoutLogs.length > 0) {
+      try {
+        const refByItem = new Map<string, string>();
+        for (const course of [profile.courses, ...clientCourses.map((cc) => cc.courses)]) {
+          if (!course) continue;
+          const raw = typeof course.days_data === "string" ? JSON.parse(course.days_data) : course.days_data;
+          const days: Day[] = Array.isArray(raw) ? raw : (raw?.workouts || []);
+          for (const day of days) {
+            for (const ex of (day.exercises ?? []).flatMap((e) => (isSupersetExercise(e) ? e.items ?? [] : [e]))) {
+              if (ex.id && typeof ex.refId === "string") refByItem.set(ex.id, ex.refId);
+            }
+          }
+        }
+        const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+        const refIds = [...new Set(workoutLogs.flatMap((r) => refByItem.get(r.exercise_id) ?? []))].filter(isUuid);
+        const names = [...new Set(workoutLogs.map((r) => r.exercise_name))];
+        const library = await prisma.exercises.findMany({
+          where: { OR: [{ id: { in: refIds } }, { name_ar: { in: names } }] },
+          orderBy: { created_at: "asc" },
+          select: { id: true, name_ar: true, target_muscle: true },
+        });
+        const muscleById = new Map(library.map((e) => [e.id, e.target_muscle]));
+        const muscleByName = new Map<string, string | null>();
+        for (const e of library) if (!muscleByName.has(e.name_ar)) muscleByName.set(e.name_ar, e.target_muscle);
+        workoutLogs = workoutLogs.map((r) => {
+          const ref = refByItem.get(r.exercise_id);
+          return {
+            ...r,
+            target_muscle: (ref && muscleById.get(ref)) || muscleByName.get(r.exercise_name) || null,
+          };
+        });
+      } catch (error) {
+        console.error("Failed to load exercise muscles:", error);
+      }
+    }
+
     /* The days the trainee recorded a workout on — the same read the calendar
        on their own dashboard makes through `?view=dates`, made here because the
        coach's timeline is a client component and this page is already a server
@@ -170,7 +211,10 @@ async function loadTimeline({ profileId, planNames, madeBy }: Props) {
     const monthlyHistory: MonthlyArchive[] = [];
 
     for (const month of months) {
-      if (deleteAllHistory || deletedMonths.includes(month.monthNumber)) {
+      /* Clearing the record hides the months already over. The month in
+         progress stays: its course, diet and logs are the «البرامج» and
+         «المتابعة» tabs, not the record. */
+      if (!month.isCurrent && (deleteAllHistory || deletedMonths.includes(month.monthNumber))) {
         continue;
       }
 
@@ -261,58 +305,35 @@ async function loadTimeline({ profileId, planNames, madeBy }: Props) {
   }
 }
 
-export default async function AdminSubscriptionTimeline({ profileId, planNames, canEdit = true, madeBy }: Props) {
-  const loaded = await loadTimeline({ profileId, planNames, madeBy });
+/* The page draws this three times, one per tab, and the three would read the
+   same rows three times over. `cache` makes it one read per request: the same
+   arguments — the page hands each the same `planNames` object — return the
+   same promise. */
+const loadTimelineOnce = cache((profileId: string, madeBy: string | undefined, planNames: PlanNames) =>
+  loadTimeline({ profileId, planNames, madeBy }),
+);
+
+export default async function AdminSubscriptionTimeline({
+  profileId,
+  planNames,
+  canEdit = true,
+  madeBy,
+  view = "history",
+}: Props & { view?: "history" | "programs" | "progress" }) {
+  const loaded = await loadTimelineOnce(profileId, madeBy, planNames);
   if (!loaded) return null;
 
-  const { mockProfile, monthCount, workoutLogs, trainedDays } = loaded;
+  const { mockProfile, workoutLogs, trainedDays } = loaded;
 
   return (
-    <details
-      className="crm-modal-section"
-      style={{
-        background: "var(--bg2)",
-        padding: "24px",
-        borderRadius: "var(--radius-xl)",
-        border: "1px solid var(--border)",
-        boxShadow: "var(--elev-2)",
-      }}
-      open
-    >
-      <summary
-        className="crm-modal-section-title"
-        style={{
-          margin: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          cursor: "pointer",
-          listStyle: "none",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Icon name="calendar_month" style={{ color: "var(--primary)", fontSize: "26px" }} />
-          <span style={{ fontSize: "1.3rem", color: "var(--text)", fontWeight: 800 }}>
-            السجل التاريخي (سجل الاشتراكات والأنظمة السابقة)
-          </span>
-          <span className="ui-badge">
-            {monthCount} أشهر مجدولة
-          </span>
-        </div>
-        <Icon name="expand_more" className="accordion-icon" style={{ color: "var(--text-muted)" }} />
-      </summary>
-
-      <div style={{ marginTop: "16px" }}>
-        <SubscriptionHistoryTimeline
-          profile={mockProfile}
-          isAdminView={true}
-          planNames={planNames}
-          workoutLogs={workoutLogs}
-          trainedDays={trainedDays}
-          canEdit={canEdit}
-        />
-      </div>
-    </details>
+    <SubscriptionHistoryTimeline
+      profile={mockProfile}
+      isAdminView={true}
+      planNames={planNames}
+      workoutLogs={workoutLogs}
+      trainedDays={trainedDays}
+      canEdit={canEdit}
+      view={view}
+    />
   );
 }

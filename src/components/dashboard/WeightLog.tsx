@@ -6,6 +6,7 @@ import { CustomDatePicker } from "@/components/dashboard/CustomDatePicker";
 import { Icon } from "@/components/Icon";
 import toast from "react-hot-toast";
 import { formatTimestamp, formatTimestampShort } from "@/lib/trainingDates";
+import type { JsonRecord } from "@/types";
 import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 /** One point on the progress chart: the logged weights, plus the intake weight
@@ -24,6 +25,8 @@ interface WeightLogProps {
     weightLogs?: { date: string; weight: number }[];
     weight?: number | string;
     created_at?: string;
+    /** The intake answers; only the target weight is read, to colour each change. */
+    raw_answers?: JsonRecord;
   };
   readonly?: boolean;
   /**
@@ -51,6 +54,7 @@ export default function WeightLog({ profile, readonly, embedded, onSaveSuccess }
   const sortedLogs = [...weightLogs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   const originalWeight = parseFloat(String(profile.weight || 0));
+  const targetWeight = parseFloat(String(profile.raw_answers?.target_weight || "").replace(/[^0-9.]/g, ""));
   const createdDateStr = profile.created_at ? new Date(profile.created_at).toISOString().split('T')[0] : "";
   
   const chartData: ChartPoint[] = [];
@@ -227,7 +231,7 @@ export default function WeightLog({ profile, readonly, embedded, onSaveSuccess }
 
             {/* Table Area */}
             <div className="home-stat-card home-stat-card--flush" style={{ flex: "1 1 0", overflow: "hidden", maxHeight: "400px" }}>
-              <div style={{ padding: "var(--space-5) var(--space-6)", borderBottom: "1px solid var(--border)", background: "var(--bg2)", zIndex: 2 }}>
+              <div style={{ padding: "var(--wl-head-pad, var(--space-5) var(--space-6))", borderBottom: "1px solid var(--border)", background: "var(--bg2)", zIndex: 2 }}>
                 <h4 style={{ margin: 0, color: "var(--text)", fontSize: "1.1rem" }}>سجل القراءات</h4>
               </div>
               <div style={{ overflowY: "auto", flex: 1 }}>
@@ -243,6 +247,9 @@ export default function WeightLog({ profile, readonly, embedded, onSaveSuccess }
                     {chartData.map((log, index, arr) => {
                       const prevLog = arr[index - 1];
                       const diff = prevLog ? log.weight - prevLog.weight : 0;
+                      /* Above 0: this reading is nearer the target than the last
+                         one. No target leaves NaN, and the badge stays neutral. */
+                      const closer = prevLog ? Math.abs(prevLog.weight - targetWeight) - Math.abs(log.weight - targetWeight) : 0;
                       return (
                         <tr key={log.date + (log.isOriginal ? '-orig' : '')} style={{ background: log.isOriginal ? "color-mix(in srgb, var(--primary) 3%, transparent)" : undefined }}>
                           <td data-label="التاريخ" style={{ fontSize: "0.95rem" }}>
@@ -257,7 +264,7 @@ export default function WeightLog({ profile, readonly, embedded, onSaveSuccess }
                           </td>
                           <td data-label="مقدار التغير بالوزن">
                             {diff !== 0 ? (
-                              <span className={`ui-badge ${diff > 0 ? "tone-success" : "tone-danger"}`}>
+                              <span className={`ui-badge ${closer > 0 ? "tone-success" : closer < 0 ? "tone-danger" : ""}`}>
                                 <Icon name={diff > 0 ? "trending_up" : "trending_down"} style={{ fontSize: "14px" }} />
                                 {Math.abs(diff).toFixed(1)}
                               </span>

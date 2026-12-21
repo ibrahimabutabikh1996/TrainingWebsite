@@ -399,7 +399,7 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
-  border-radius: var(--admin-radius-lg);
+  border-radius: var(--admin-radius);
   padding: 14px;
   min-width: 0;
   transition: border-color var(--dur) var(--ease);
@@ -1598,12 +1598,10 @@
   gap: 12px;
 }
 
-/* Media sub-panel inside an opened testimonial. */
+/* Media section inside an opened testimonial: a line and space, not a box. */
 .cms-testimonial-media {
-  padding: 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--admin-radius);
-  background: var(--bg);
+  padding-top: 12px;
+  border-top: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
   gap: 8px;

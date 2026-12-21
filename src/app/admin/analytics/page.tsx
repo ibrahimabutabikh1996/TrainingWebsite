@@ -289,7 +289,8 @@ export default async function AdminAnalyticsPage() {
         completedCycles30,
         daily: daily.map(({ label, count }) => ({ label, count })),
         top,
-        idle: idle.slice(0, 8),
+        /* Every name: the card scrolls them, as the overview's lists do. */
+        idle,
         idleTotal: idle.length,
         idleDays: IDLE_DAYS,
       },

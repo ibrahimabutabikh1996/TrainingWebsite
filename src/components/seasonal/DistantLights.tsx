@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useMatchingElements } from "./anchors";
 import { snowflakePath } from "./crystals";
 import SnowBurst from "./SnowBurst";
+import SnowLedges, { measureLedges, settle } from "./SnowLedges";
 import WinterGarland, { StoreGarland } from "./WinterGarland";
 import WinterTrees from "./WinterTrees";
 
@@ -13,8 +14,9 @@ import WinterTrees from "./WinterTrees";
  * falling in front of it. Most of the snow is small and soft; one flake in
  * CRYSTAL_EVERY is a six-armed crystal, large enough to be seen as one. With
  * them come snowy firs (WinterTrees), a garland and a wreath on the landing
- * page and pine on the store's window (WinterGarland), and snow off every button
- * that is pressed (SnowBurst).
+ * page and pine on the store's window (WinterGarland), snow off every button
+ * that is pressed (SnowBurst), and the plain flakes settling along the tops of
+ * the cards and photographs (SnowLedges).
  *
  * Mounted by SeasonalLayer on every page but the landing page, and by
  * LandingClient there, so the content manager's preview follows its unsaved
@@ -53,6 +55,7 @@ type Flake = {
   crystal: number; // -1 for a soft flake, else which crystal sprite
   rot: number;
   spin: number;
+  lands: boolean; // whether it settles on a card it meets, or falls on past
 };
 
 function radialSprite(stops: [number, string][]) {
@@ -179,6 +182,8 @@ export default function DistantLights({ landing = false, quiet = false }: { land
         crystal: isCrystal ? Math.floor(Math.random() * crystals.length) : -1,
         rot: Math.random() * Math.PI,
         spin: (Math.random() - 0.5) * 0.9,
+        // Half of the plain ones, so there is still snow below the cards.
+        lands: !quiet && !isCrystal && Math.random() < 0.5,
       };
     };
 
@@ -237,11 +242,13 @@ export default function DistantLights({ landing = false, quiet = false }: { land
       last = now;
       const t = now / 1000;
       const wind = 14 * Math.sin(t * 0.21) + 6 * Math.sin(t * 0.63 + 1.3);
+      if (!quiet) measureLedges();
       for (const f of flakes) {
+        const from = f.y;
         f.y += f.fall * dt;
         f.x += (wind * (0.35 + f.z) + Math.cos(t * 0.7 + f.phase) * 8) * dt;
         f.rot += f.spin * dt;
-        if (f.y > h + f.r) {
+        if (f.y > h + f.r || (f.lands && settle(f.x, from, f.y, f.r))) {
           f.y = -f.r;
           f.x = Math.random() * w;
         }
@@ -314,6 +321,7 @@ export default function DistantLights({ landing = false, quiet = false }: { land
       {landing && <WinterGarland />}
       {!landing && !quiet && <StoreGarland />}
       {!quiet && <SnowBurst />}
+      {!quiet && <SnowLedges />}
     </>
   );
 }

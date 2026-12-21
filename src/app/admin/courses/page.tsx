@@ -27,6 +27,10 @@ export default async function AdminCoursesPage() {
   let courses: Course[] = [];
   let trainees: TraineeOption[] = [];
   const assignments: CourseAssignments = {};
+  /* The same people in the same order, by id, so a name can open its page.
+     Left empty for a staff member who may not open subscribers. */
+  const assignedIds: CourseAssignments = {};
+  const canOpenTrainees = sessionCan(session, "subscribers.view");
   const exerciseVideos: Record<string, string> = {};
 
   try {
@@ -84,6 +88,7 @@ export default async function AdminCoursesPage() {
     profileRows.forEach((p, i) => {
       if (!p.current_course_id) return;
       (assignments[p.current_course_id] ??= []).push(trainees[i].name);
+      if (canOpenTrainees) (assignedIds[p.current_course_id] ??= []).push(p.id);
     });
 
     /* The video column's fallback, keyed by both id and name for the same
@@ -117,6 +122,7 @@ export default async function AdminCoursesPage() {
         initialCourses={courses}
         initialTrainees={trainees}
         initialAssignments={assignments}
+        assignedIds={assignedIds}
         exerciseVideos={exerciseVideos}
         canEdit={sessionCan(session, "courses.edit")}
       />

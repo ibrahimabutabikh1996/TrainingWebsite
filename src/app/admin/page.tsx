@@ -7,6 +7,7 @@ import LiveRefresh from "@/components/LiveRefresh";
 import type { JsonRecord } from "@/types";
 import { getLandingContent } from "./cms/actions";
 import { resolvePlanDisplayNames } from "@/lib/planNames";
+import { subscriptionEndFrom } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,15 @@ function readBlob(value: unknown): JsonRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
 }
 
+/* When the subscription ends, as an ISO string, for the list's status column.
+   Most trainees have no stored end date: read it as thirty days from
+   activation, or from sign-up without one, as the overview and the account
+   card do, so the three never disagree. Null when no date parses. */
+function endsAtOf(stored: Date | null, activation: unknown, createdAt: Date): string | null {
+  const end = stored ?? subscriptionEndFrom(new Date(typeof activation === "string" ? activation : createdAt));
+  return Number.isNaN(end.getTime()) ? null : end.toISOString();
+}
+
 function listFieldsOnly(value: unknown): JsonRecord {
   const blob = readBlob(value);
   const picked: JsonRecord = {};
@@ -82,6 +92,7 @@ export default async function AdminDashboardPage() {
     created_at: Date;
     data: unknown;
     is_suspended: boolean;
+    subscription_ends_at: Date | null;
     diet_updated_at: Date | null;
     course_assigned_at: Date | null;
   }> = [];
@@ -114,6 +125,7 @@ export default async function AdminDashboardPage() {
         COALESCE(a.username, p.username) AS username,
         p.created_at,
         p.is_suspended,
+        p.subscription_ends_at,
         /* Whether the trainee's two plans are written yet, for the list's
            "done / not done" tags. NULL means not written. The course falls back
            to its own creation date: older rows can point at a course with no
@@ -163,6 +175,7 @@ export default async function AdminDashboardPage() {
     is_suspended: p.is_suspended,
     diet_updated_at: p.diet_updated_at ? p.diet_updated_at.toISOString() : null,
     course_assigned_at: p.course_assigned_at ? p.course_assigned_at.toISOString() : null,
+    ends_at: endsAtOf(p.subscription_ends_at, readBlob(p.data).activation_date, p.created_at),
   }));
 
   /* The packages as the coach named them, so the subscriber list, its filter

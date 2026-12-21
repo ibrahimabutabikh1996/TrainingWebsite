@@ -890,7 +890,7 @@ export default function DietPlanBuilder({
                                     ? `${item.weight}${item.unit && item.unit !== "بدون وحدة قياس" ? ` ${item.unit}` : ""}`
                                     : "";
                                   return (
-                                    <div className="dplan-amount-wrap" style={{ display: "flex", alignItems: "center", flex: "1 1 320px", minWidth: 0, padding: "6px 12px" }}>
+                                    <div className="dplan-amount-wrap" style={{ display: "flex", alignItems: "center", flex: "1 1 320px", minWidth: 0 }}>
                                       {/* Free-text amount */}
                                       <input
                                         type="text"

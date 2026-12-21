@@ -8,6 +8,8 @@ import { isCustomExercise, isSupersetExercise } from "@/types/admin";
 import { useNow } from "@/hooks/useNow";
 import { formatDayAndDate, todayISODate } from "@/lib/trainingDates";
 import VideoPlayer from "@/components/VideoPlayer";
+import { ExerciseFacts, ExerciseMuscle, RestFact, restLabel } from "@/components/ExerciseFacts";
+import { arabicCount, EXERCISE } from "@/lib/arabicCount";
 import "./workout-log.css";
 import { CustomDatePicker } from "@/components/dashboard/CustomDatePicker";
 import { WorkoutCompletionModal } from "@/components/dashboard/WorkoutCompletionModal";
@@ -77,46 +79,7 @@ const key = (sessionId: string, exId: string, setIndex: number) =>
   `${sessionId}|${exId}|${setIndex}`;
 
 function formatRestShorthand(ex: PlanExercise): string {
-  const uMap: Record<string, string> = {
-    ثانية: "sec",
-    sec: "sec",
-    دقيقة: "min",
-    min: "min",
-  };
-  if (ex.rest_from && ex.rest_to) {
-    const fVal = ex.rest_from.trim();
-    const fU =
-      uMap[(ex.rest_from_unit || "").trim()] || ex.rest_from_unit || "sec";
-    const tVal = ex.rest_to.trim();
-    const tU = uMap[(ex.rest_to_unit || "").trim()] || ex.rest_to_unit || "sec";
-    if (fU === tU && fVal === tVal) return `${fVal} ${fU}`;
-    if (fU === tU) return `${fVal}-${tVal} ${fU}`;
-    return `${fVal} ${fU} - ${tVal} ${tU}`;
-  } else if (ex.rest_from) {
-    const fVal = ex.rest_from.trim();
-    const fU =
-      uMap[(ex.rest_from_unit || "").trim()] || ex.rest_from_unit || "sec";
-    return `${fVal} ${fU}`;
-  } else if (ex.rest_to) {
-    const tVal = ex.rest_to.trim();
-    const tU = uMap[(ex.rest_to_unit || "").trim()] || ex.rest_to_unit || "sec";
-    return `${tVal} ${tU}`;
-  }
-
-  if (ex.rest_time) {
-    const str = ex.rest_time
-      .replace(/^من\s+/, "")
-      .replace(/\s+إلى\s+/, " - ")
-      .replace(/ثانية/g, "sec")
-      .replace(/دقيقة/g, "min")
-      .trim();
-    const match = str.match(/^(\d+)\s+(sec|min)\s*-\s*(\d+)\s+(sec|min)$/i);
-    if (match && match[2].toLowerCase() === match[4].toLowerCase()) {
-      return `${match[1]}-${match[3]} ${match[2]}`;
-    }
-    return str;
-  }
-  return "60-90 sec";
+  return restLabel(ex);
 }
 
 /**
@@ -693,7 +656,7 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                     >
                       {s.performed_on
                         ? formatDayAndDate(s.performed_on)
-                        : `${(planDays[s.day_number - 1]?.exercises || []).length} تمارين`}
+                        : arabicCount((planDays[s.day_number - 1]?.exercises || []).length, EXERCISE)}
                     </small>
                   </button>
                 );
@@ -798,7 +761,7 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                       return (
                         <div className="wl-day-muscles" style={{ marginBottom: "15px" }}>
                           <span className="wl-day-muscles-lbl">
-                            العضلات:
+                            العضلات المستهدفة:
                           </span>
                           {finalArray.map((m) => (
                             <span key={m} className="wl-day-muscle-chip">
@@ -848,7 +811,7 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                     {(template.exercises || []).slice(exIndex, exIndex + 1).map(function renderEx(ex: PlanExercise): ReactNode {
                       /* A superset: one frame holding its exercises, each logged
                          like any other. The rest is taken after the last one,
-                         so the ones before it carry no rest of their own. */
+                         so it is said once, beside the frame's title. */
                       if (isSupersetExercise(ex)) {
                         const items = ex.items || [];
                         return (
@@ -858,23 +821,10 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                                 <h4 className="wl-ex-name">سوبر سيت</h4>
                               </div>
                               <div className="wl-ex-meta">
-                                <span className="wl-ex-sets">{items.length} تمارين</span>
+                                <RestFact rest={formatRestShorthand(ex)} />
                               </div>
                             </div>
-                            {items.map((item, itemIdx) =>
-                              renderEx(
-                                itemIdx === items.length - 1
-                                  ? {
-                                      ...item,
-                                      rest_from: ex.rest_from,
-                                      rest_from_unit: ex.rest_from_unit,
-                                      rest_to: ex.rest_to,
-                                      rest_to_unit: ex.rest_to_unit,
-                                      rest_time: ex.rest_time,
-                                    }
-                                  : { ...item, rest_from: "", rest_to: "", rest_time: "بدون راحة" },
-                              ),
-                            )}
+                            {items.map((item) => renderEx(item))}
                           </div>
                         );
                       }
@@ -919,6 +869,8 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
 
                       const reps = ex.reps || [];
                       const setCount = ex.sets ?? reps.length;
+                      /* Only a frame's own exercises are missing from the day's list. */
+                      const inSuperset = !(template.exercises || []).some((e) => e.id === ex.id);
 
                       const manualCompleteKey = key(session.id, ex.id, 999);
                       const isManuallyCompleted =
@@ -958,26 +910,15 @@ export function WorkoutPlan({ profile }: { profile: UserProfile }) {
                                   />
                                 )}
                               </h4>
-                            </div>
-                            <div className="wl-ex-facts">
                               {ex.target_muscle && (
-                                <span className="wl-ex-muscle">
-                                  {ex.target_muscle}
-                                </span>
+                                <ExerciseMuscle>{ex.target_muscle}</ExerciseMuscle>
                               )}
-                              <span className="wl-ex-fact">
-                                <Icon name="layers" />
-                                <span>عدد السيتات:</span>
-                                <span className="wl-ex-fact-val">{setCount}</span>
-                              </span>
-                              <span className="wl-ex-fact">
-                                <Icon name="schedule" />
-                                <span>وقت الاستراحة بين السيتات والتمارين:</span>
-                                <bdi className="wl-ex-fact-val" dir="ltr">
-                                  {formatRestShorthand(ex)}
-                                </bdi>
-                              </span>
                             </div>
+                            <ExerciseFacts
+                              sets={setCount}
+                              reps={reps}
+                              rest={inSuperset ? undefined : formatRestShorthand(ex)}
+                            />
                           </div>
 
                           {ex.video_url && (

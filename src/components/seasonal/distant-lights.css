@@ -107,6 +107,47 @@
   z-index: 1;
 }
 
+/* The snow settled on a card or a photograph (SnowLedges.tsx), over its top
+   edge. `--py`, `--img-lift` and `--img-scale` are the photographs' own moves
+   (landing.css), so the snow stays on them. */
+.dl-ledge {
+  max-width: none;
+  z-index: 3;
+  transform: translate3d(0, var(--py, 0px), 0) translateY(var(--img-lift, 0px)) scale(var(--img-scale, 1));
+  transform-origin: 50% var(--dl-middle, 50%);
+  transition:
+    --img-lift 0.5s ease,
+    --img-scale 0.5s,
+    scale 0.35s var(--ease-spring);
+}
+.coach-image-wrapper:hover > .dl-ledge {
+  --img-lift: -2px;
+}
+.trainer-image:hover + .dl-ledge {
+  --img-scale: 1.02;
+}
+.ssc-card:active + .dl-ledge {
+  scale: 0.99;
+}
+/* What the snow beside these is measured from. */
+.contact-image-wrapper:has(> .dl-ledge),
+.ssc-inner > .reveal:has(> .dl-ledge) {
+  position: relative;
+}
+/* These two clip what they hold, and the snow stands above their edge: let it
+   out, and round the picture's own corners instead. */
+.membership-card:has(> .dl-ledge),
+.st-root .st-card:has(> .dl-ledge) {
+  overflow: visible;
+}
+.membership-card:has(> .dl-ledge) > .membership-card-media {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.membership-card[data-plan-card]:has(> .dl-ledge) > .membership-card-media {
+  border-radius: inherit;
+}
+
 /* Over everything, the promotional window (99999) included. */
 .dl-burst {
   position: fixed;

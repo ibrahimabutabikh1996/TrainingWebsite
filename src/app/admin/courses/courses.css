@@ -387,6 +387,394 @@
   color: var(--error-text);
 }
 
+/* ─── The course library's own page ───────────────────────────────────────
+   Scoped to the course page: the diet library is drawn with the same classes,
+   and its markup is not this one. */
+
+.co-page--courses .co-header-text h1 {
+  font-family: inherit;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+}
+
+.co-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.co-filter-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Search, order and filter stand on the page itself, with no card around
+   controls that already have edges of their own. */
+.co-page--courses .co-toolbar {
+  padding: 0;
+  border: none;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* ─── The courses, a row each ───
+   The subscriber list's own table (crm.css), with what a course adds to it. */
+.co-list-area { scroll-margin-top: var(--space-6); }
+
+.crm-table.co-list { min-width: 0; }
+
+.crm-table.co-list .co-list-main {
+  width: 45%;
+  white-space: normal;
+}
+
+.co-list-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.co-list-name > .app-icon {
+  flex: none;
+  color: var(--primary-on-tint);
+  fill: currentColor;
+}
+
+.co-list-name > .crm-table-name { overflow-wrap: anywhere; }
+
+.co-list-desc {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.crm-table.co-list .co-list-size { font-weight: var(--weight-semibold); }
+.crm-table.co-list .co-list-date { color: var(--text-secondary); }
+
+.crm-table.co-list .co-list-acts {
+  width: 1%;
+  cursor: default;
+}
+
+.co-list-acts > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* Deleting says what it is before it is hovered, and a pinned course's pin is
+   lit. The lit layer paints these buttons, so its floor is matched. */
+html:root:root:root:root:root .co-list .co-act-delete { color: var(--error-text); }
+html:root:root:root:root:root .co-list .co-act-on { color: var(--primary-on-tint); }
+.co-list .co-act-on > .app-icon { fill: currentColor; }
+
+/* A subscriber's name opens their page, so it is coloured apart from the row.
+   The padding is only room to press: the margin takes it back. */
+.co-trainee {
+  display: inline-block;
+  max-width: 100%;
+  margin-block: calc(-1 * var(--space-3));
+  padding-block: var(--space-3);
+  border-radius: var(--radius-xs);
+  color: var(--primary-on-tint);
+  text-decoration: none;
+}
+
+.co-trainee:hover { text-decoration: underline; }
+.co-trainee:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Between a phone and a desktop the date gives way before the row scrolls. */
+@media (max-width: 768px) {
+  .crm-table.co-list .co-list-date { display: none; }
+}
+
+/* A tablet's five thumb-sized actions need the room the columns keep apart. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .crm-table.co-list :is(th, td) { padding-inline: var(--space-2); }
+}
+
+/* On a phone each course is a card, as each subscriber is in their list (crm.css
+   draws it): the name, then who it is for facing how big it is, and one button
+   for everything that can be done to it. */
+.co-list .co-more { display: none; }
+
+@media (max-width: 640px) {
+  .crm-table.co-list tbody tr,
+  .crm-table.co-list tbody tr:nth-child(odd) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: var(--space-2);
+    padding-block: var(--space-3) 0;
+    padding-inline: var(--space-3) var(--space-2);
+  }
+
+  .crm-table.co-list .co-list-main { grid-area: 1 / 1 / 2 / 3; width: auto; }
+  .crm-table.co-list .co-list-acts { grid-area: 1 / 3 / 3 / 4; width: auto; }
+
+  .co-list .co-list-name { gap: var(--space-1); }
+  .co-list .co-list-acts .co-icon-btn:not(.co-more) { display: none; }
+
+  .co-list .co-more {
+    display: grid;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    line-height: 1;
+  }
+
+  .crm-table.co-list .co-list-who {
+    grid-area: 2 / 1;
+    color: var(--text-secondary);
+    line-height: var(--tap-min);
+    white-space: nowrap;
+  }
+
+  /* The line itself is as tall as a thumb needs, so the link borrows nothing
+     from the course's name above it. */
+  .co-list-who > .co-trainee {
+    display: block;
+    width: fit-content;
+    margin-block: 0;
+    padding-block: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .crm-table.co-list .co-list-size {
+    grid-area: 2 / 2;
+    color: var(--text-secondary);
+    font-weight: var(--weight-normal);
+    white-space: nowrap;
+  }
+
+  .crm-table.co-list .co-list-desc { display: none; }
+}
+
+/* Above the panel itself, which is fixed at 9999 (`.admin-layout-wrapper`). */
+.co-menu-catcher {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+}
+
+.co-menu {
+  position: fixed;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--space-1);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--glass-solid);
+  -webkit-backdrop-filter: var(--glass-solid-blur);
+  backdrop-filter: var(--glass-solid-blur);
+  box-shadow: var(--elev-3);
+}
+
+.co-menu .admin-dropdown-item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.co-menu .admin-dropdown-item:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* The course window is the only box: a day's table has no edge of its own,
+   just a hairline between rows. */
+.co-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.co-day-table { overflow-x: auto; }
+.co-day-table .co-minimal-table thead tr,
+.co-day-table .co-minimal-table tbody tr:hover { background: none; }
+
+/* The lit layer bands every table's head and lights the hovered row, which
+   would draw the box back in. Its floor is matched, for this table alone. */
+html:root:root:root:root:root .co-day-table thead th {
+  border-bottom: 1px solid var(--glass-border);
+  background: none;
+}
+
+html:root:root:root:root:root .co-day-table tbody tr:hover > * {
+  background: none;
+  box-shadow: none;
+}
+
+/* Flush with the day's title, now that no edge holds the table in. */
+.co-day-table .co-minimal-table tr > :first-child { padding-inline-start: 0; }
+
+/* ─── The course window: what matters, by colour ───
+   One colour for one fact on every day: blue for sets, green for reps, amber
+   for rest. Their own classes, because the lit layer paints `.co-rep-chip` and
+   `.co-sets-badge` over anything set here. */
+.co-details {
+  padding: var(--space-6);
+  direction: rtl;
+  text-align: start;
+}
+
+/* The course's facts, each a quiet label over its value: one row on a
+   desktop, two to a row on a phone. */
+.co-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.co-facts > div { min-width: 0; }
+
+.co-facts dt {
+  margin-bottom: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.co-facts dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.co-facts dd.is-none { color: var(--text-muted); }
+
+/* One day at a time. The tabs share the row and wrap; they never scroll. */
+html:root:root:root:root:root .co-day-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  /* Six days take two rows, and a full pill would cut their corner tabs. */
+  border-radius: var(--radius-xl);
+}
+
+.co-day-tabs .ui-tab { justify-content: center; }
+
+.co-day-table .co-exercise-title {
+  align-items: baseline;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.co-day-table .co-exercise-num {
+  color: var(--primary-on-tint);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.co-val {
+  --val: var(--primary);
+  --val-text: var(--primary-on-tint);
+  display: inline-block;
+  min-width: 36px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--val) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--val) 12%, transparent);
+  color: var(--val-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.co-val--reps { --val: var(--success); --val-text: var(--success-text); }
+.co-val--rest { --val: var(--warning); --val-text: var(--warning-text); }
+
+.co-day-table :is(.co-c-sets, .co-c-rest, .co-c-video) { text-align: center; }
+.co-day-table th.co-c-sets { width: 80px; }
+.co-day-table th.co-c-rest { width: 150px; }
+.co-day-table th.co-c-video { width: 130px; }
+
+/* The phone's one-line telling of the three columns. */
+html:root:root:root:root:root .co-day-table td.co-c-facts,
+.co-superset-rest { display: none; }
+
+.co-details-foot .co-foot-btn {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+/* On a phone five columns do not fit, so an exercise becomes two lines: its
+   name and video, then sets, reps and rest side by side. */
+@media (max-width: 640px) {
+  .co-details { padding: var(--space-4); }
+  .co-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Still scrolls by touch; only the bar is gone. */
+  .custom-scrollbar:has(> .co-details) { scrollbar-width: none; }
+  .custom-scrollbar:has(> .co-details)::-webkit-scrollbar { display: none; }
+
+  .co-day-table { overflow-x: visible; }
+
+  .co-day-table .co-minimal-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .co-day-table .co-minimal-table thead { display: none; }
+  .co-day-table .co-minimal-table tbody { display: block; }
+
+  .co-day-table .co-minimal-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
+  /* The lit layer rules each cell off; stacked, only the exercise is. */
+  html:root:root:root:root:root .co-day-table tbody td {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    text-align: start;
+  }
+
+  /* The name takes what the video button leaves of the first line. */
+  .co-day-table .co-c-name { order: 1; flex: 1 1 0; min-width: 0; }
+  .co-day-table .co-c-video { order: 2; flex: none; }
+  .co-day-table .co-c-full { order: 3; flex: 1 0 100%; }
+  html:root:root:root:root:root .co-day-table td.co-c-facts { display: block; order: 3; flex: 1 0 100%; }
+  html:root:root:root:root:root .co-day-table td:is(.co-c-sets, .co-c-reps, .co-c-rest) { display: none; }
+
+  .co-day-table .co-exercise-cell { flex-flow: row wrap; align-items: center; }
+
+  .co-day-tabs { align-self: stretch; width: 100%; }
+
+  html:root:root:root:root:root .co-day-table .co-row-superset td.co-c-full {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .co-superset-rest { display: inline-block; }
+
+  /* One line: the main action in words, the rest as their icons. */
+  .co-details-foot { flex-wrap: nowrap; gap: var(--space-2); }
+
+  .co-details-foot .co-foot-btn:not(.co-foot-btn--main, :only-child) {
+    flex: none;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0;
+  }
+
+  .co-details-foot .co-foot-btn:not(.co-foot-btn--main, :only-child) > span { display: none; }
+}
+
+/* The smallest phones leave the main action about 105px: its words fit, its
+   icon beside them does not. */
+@media (max-width: 359px) {
+  .co-details-foot .co-foot-btn--main { padding-inline: var(--space-2); }
+  .co-details-foot .co-foot-btn--main > .app-icon { display: none; }
+}
+
 /* ─── Empty state ─── */
 
 .co-empty {
@@ -779,11 +1167,18 @@
   .co-header-actions .co-add-btn { flex: 1; }
   /* The row spans the screen here and the button is at its edge. */
   .co-header-actions .install-app-help { inset-inline-end: auto; inset-inline-start: 0; }
+}
+
 /* --- Lit Glass: course preview ---------------------------------------------
    A day inside the course preview dialog — a quiet glass panel, taken out of
    the inline style it used to carry. */
 .co-day-panel {
   background: var(--glass);
   border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+}
+
+/* The exercises table sits inside the day, so its corner is one step tighter. */
+.co-day-panel .co-minimal-table-wrapper {
   border-radius: var(--radius-md);
 }

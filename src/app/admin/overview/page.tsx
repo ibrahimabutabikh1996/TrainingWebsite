@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
-  AlertTriangle, BookOpen, CalendarClock, ChevronLeft, Dumbbell, Globe, Hourglass, Package, RefreshCw,
-  Salad, ShoppingBag, Store, TrendingUp, UserCheck, UserPlus, Users, UserX, UtensilsCrossed,
+  AlertTriangle, CalendarClock, ChevronLeft, Dumbbell, Hourglass, Package, RefreshCw,
+  ShoppingBag, Store, TrendingUp, UserPlus, Users, UserX,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireAdminPage } from "@/lib/authGuard";
@@ -25,6 +25,9 @@ export const dynamic = "force-dynamic";
  * IDLE_DAYS), so the two screens never disagree. */
 
 const IDLE_DAYS = 14;
+/* "بدون حساب" lists only who signed up this recently: the whole count is
+   everyone who ever filled the form, and the old ones drown the new. */
+const NEW_DAYS = 30;
 
 /* A card's tone, as the system's tone class on its icon tile. Primary needs
    none; muted has none, and its tile is left unlit. */
@@ -48,7 +51,8 @@ function readBlob(value: unknown): JsonRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
 }
 
-type Person = { id: string; name: string; note: string; sort?: number };
+/* `tone` colours the note when it tells a state: "bad" is red, "warn" amber. */
+type Person = { id: string; name: string; note: string; sort?: number; tone?: "bad" | "warn" };
 
 interface StoreSnapshot {
   newOrders: number;
@@ -91,7 +95,6 @@ export default async function AdminOverviewPage() {
   const expiring: Person[] = [];
   const unprepared: Person[] = [];
   const idle: Person[] = [];
-  const withAccount: Person[] = [];
   const withoutAccount: Person[] = [];
   /* Subscribers per package, keyed by the stored plan value, with how many of
      them are active by the same rule as the headline figure. */
@@ -168,15 +171,16 @@ export default async function AdminOverviewPage() {
       const blob = readBlob(p.data);
       const name = (typeof blob.fullname === "string" && blob.fullname.trim()) || p.username;
       if (p.created_at >= monthStart) counts.joinedThisMonth += 1;
-      if (p.has_account) withAccount.push({ id: p.id, name, note: `اسم المستخدم: ${p.username}` });
-      else withoutAccount.push({ id: p.id, name, note: "بدون حساب" });
+      if (!p.has_account && p.created_at >= daysAgo(NEW_DAYS - 1)) {
+        withoutAccount.push({ id: p.id, name, sort: -p.created_at.getTime(), note: `سجّل ${formatShortDate(toISODate(p.created_at))}` });
+      }
       const planKey = typeof blob.plan === "string" || typeof blob.plan === "number" ? String(blob.plan) : "";
       const plan = plans.get(planKey) ?? { total: 0, active: 0 };
       plan.total += 1;
       plans.set(planKey, plan);
       if (blob.renewal_pending === true) {
         counts.renewalPending += 1;
-        renewals.push({ id: p.id, name, note: "طلب تجديد بانتظار الموافقة" });
+        renewals.push({ id: p.id, name, note: "بانتظار الموافقة" });
       }
       /* Most trainees have no stored end date. The account card the coach
          opens (AccountManager) and the trainee's own dashboard read that as
@@ -193,7 +197,7 @@ export default async function AdminOverviewPage() {
       const left = daysRemaining(endsAt, now);
       if (left !== null && left <= 7) {
         counts.expiringSoon += 1;
-        expiring.push({ id: p.id, name, sort: left, note: left <= 0 ? "ينتهي اليوم" : left === 1 ? "باقي يوم واحد" : `باقي ${left} أيام` });
+        expiring.push({ id: p.id, name, sort: left, tone: left <= 1 ? "bad" : "warn", note: left <= 0 ? "ينتهي اليوم" : left === 1 ? "باقي يوم واحد" : `باقي ${left} أيام` });
       }
 
       const planType = String(blob.plan_type ?? "both");
@@ -201,20 +205,19 @@ export default async function AdminOverviewPage() {
         planType !== "diet" && !p.current_course_id ? "كورس" : null,
         planType !== "training" && !withDiet.has(p.id) ? "نظام غذائي" : null,
       ].filter(Boolean);
-      if (missing.length) unprepared.push({ id: p.id, name, note: `بدون ${missing.join(" و")}` });
+      if (missing.length) unprepared.push({ id: p.id, name, note: missing.length === 2 ? "بدون كورس ونظام" : `بدون ${missing[0]}` });
 
       if (p.current_course_id) {
         const last = lastOf.get(p.id) ?? null;
         const since = last ?? new Date(endsAt.getTime() - SUBSCRIPTION_DAYS * DAY_MS);
         const days = Math.floor((today.getTime() - since.getTime()) / DAY_MS);
-        if (days >= IDLE_DAYS) idle.push({ id: p.id, name, sort: -days, note: last ? `آخر تمرين قبل ${days} يوم` : "لم يسجّل أي تمرين" });
+        if (days >= IDLE_DAYS) idle.push({ id: p.id, name, sort: -days, note: last ? `قبل ${days} يوم` : "ولا تمرين" });
       }
     }
 
     expiring.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
     idle.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-    withAccount.sort((a, b) => a.name.localeCompare(b.name, "ar"));
-    withoutAccount.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+    withoutAccount.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
     const byDay = new Map(week.map((d, i) => [d.iso, i]));
     const trainees = new Set<string>();
     for (const s of sessions) {
@@ -244,31 +247,25 @@ export default async function AdminOverviewPage() {
 
   const stats = [
     { label: "مشترك فعّال", value: counts.active, icon: Users, tone: "primary", href: "/admin" },
-    { label: "ينتهي خلال 7 أيام", value: counts.expiringSoon, icon: Hourglass, tone: counts.expiringSoon ? "warning" : "muted", href: "/admin" },
-    { label: "طلبات تجديد", value: counts.renewalPending, icon: RefreshCw, tone: counts.renewalPending ? "danger" : "muted", href: "/admin" },
+    { label: "ينتهي خلال 7 أيام", value: counts.expiringSoon, icon: Hourglass, tone: "warning", href: "#expiring" },
+    { label: "طلبات تجديد", value: counts.renewalPending, icon: RefreshCw, tone: "danger", href: "#renewals" },
     { label: "جديد هذا الشهر", value: counts.joinedThisMonth, icon: UserPlus, tone: "success", href: "/admin" },
-  ];
+  ].map((s) => (s.value === 0 ? { ...s, tone: "muted" } : s));
 
+  /* In the order they want deciding. `tag` is how a list is named beside a
+     name that also stands in another one, so a name met twice says so. */
   const attention = [
-    { title: "طلبات التجديد", icon: RefreshCw, tone: "danger", people: renewals, empty: "لا توجد طلبات معلّقة" },
-    { title: "اشتراكات تنتهي قريباً", icon: CalendarClock, tone: "warning", people: expiring, empty: "لا شيء ينتهي هذا الأسبوع" },
-    { title: "بانتظار التجهيز", icon: AlertTriangle, tone: "primary", people: unprepared, empty: "كل المشتركين لديهم برامجهم" },
-    { title: `متوقفون عن التمرين (${IDLE_DAYS}+ يوم)`, icon: Dumbbell, tone: "muted", people: idle, empty: "الجميع يتمرّن 💪" },
+    { key: "renewals", tag: "طلب تجديد", title: "طلبات التجديد", icon: RefreshCw, tone: "danger", people: renewals, empty: "لا توجد طلبات معلّقة" },
+    { key: "expiring", tag: "ينتهي قريباً", title: "اشتراكات تنتهي قريباً", icon: CalendarClock, tone: "warning", people: expiring, empty: "لا شيء ينتهي هذا الأسبوع" },
+    { key: "unprepared", tag: "بدون برنامج", title: "بانتظار التجهيز", icon: AlertTriangle, tone: "primary", people: unprepared, empty: "كل المشتركين لديهم برامجهم" },
+    { key: "no-account", tag: "بدون حساب", title: `بدون حساب (آخر ${NEW_DAYS} يوم)`, icon: UserX, tone: "warning", people: withoutAccount, empty: "كل المسجّلين حديثاً لديهم حسابات" },
+    { key: "idle", tag: "متوقف", title: `متوقفون عن التمرين (${IDLE_DAYS}+ يوم)`, icon: Dumbbell, tone: "muted", people: idle, empty: "الجميع يتمرّن 💪" },
   ];
-
-  const accountLists = [
-    { title: "مشتركون لديهم حساب", icon: UserCheck, tone: "success", people: withAccount, empty: "لا يوجد مشترك لديه حساب" },
-    { title: "مشتركون بدون حساب", icon: UserX, tone: "warning", people: withoutAccount, empty: "كل المشتركين لديهم حسابات" },
-  ];
-
-  const actions = [
-    { label: "المشتركين", href: "/admin", icon: Users },
-    { label: "صانع الكورسات", href: "/admin/builder", icon: BookOpen },
-    { label: "النظام الغذائي", href: "/admin/diet", icon: UtensilsCrossed },
-    { label: "مكتبة الأنظمة", href: "/admin/diet/library", icon: Salad },
-    { label: "محتوى الموقع", href: "/admin/cms", icon: Globe },
-    { label: "التحليلات", href: "/admin/analytics", icon: TrendingUp },
-  ];
+  const listsOf = new Map<string, string[]>();
+  for (const group of attention) {
+    for (const p of group.people) listsOf.set(p.id, [...(listsOf.get(p.id) ?? []), group.key]);
+  }
+  const tagOf = new Map(attention.map((g) => [g.key, g.tag]));
 
   return (
     <div className="ov-page" dir="rtl">
@@ -292,56 +289,63 @@ export default async function AdminOverviewPage() {
         ))}
       </div>
 
-      <div className="ov-grid">
-        <section className="ov-attention" aria-label="يحتاج انتباهك">
-          <h2 className="ov-title">يحتاج انتباهك</h2>
-          <div className="ov-lists">
-            {attention.map((group) => (
-              <article key={group.title} className={`admin-card ov-list ov-tone--${group.tone}`}>
-                <header>
-                  <span className={`ov-list-icon ui-icon-tile ui-icon-tile--sm ${TILE_TONE[group.tone]}`}><group.icon aria-hidden="true" /></span>
-                  <h3>{group.title}</h3>
-                  <span className="ov-count">{group.people.length}</span>
-                </header>
-                {group.people.length === 0 ? (
-                  <p className="ov-empty">{group.empty}</p>
-                ) : (
-                  <ul>
-                    {group.people.map((p) => (
-                      <li key={p.id}>
-                        <Link href={`/admin/profile/${p.id}`}>
-                          <span className="ov-avatar" aria-hidden="true">{p.name.trim().charAt(0)}</span>
-                          <span className="ov-person">
-                            <strong>{p.name}</strong>
-                            <small>{p.note}</small>
-                          </span>
-                          <ChevronLeft aria-hidden="true" className="ov-chev" />
-                        </Link>
-                      </li>
-                    ))}
+      <section className="ov-section" aria-labelledby="ov-attention">
+        <h2 id="ov-attention" className="ov-title">يحتاج انتباهك</h2>
+        <div className="ov-cards">
+          {attention.map((group) => (
+            <article key={group.key} id={group.key} className={`admin-card ov-card ov-tone--${group.tone}`}>
+              <header className="ov-sec-head">
+                <span className={`ui-icon-tile ${TILE_TONE[group.tone]}`}><group.icon aria-hidden="true" /></span>
+                <h3 className="ov-sec-title">{group.title}</h3>
+                {group.people.length > 0 && <span className="ui-badge">{group.people.length}</span>}
+              </header>
+              {group.people.length === 0 ? (
+                <p className="ov-note">{group.empty}</p>
+              ) : (
+                <ul className="ov-people">
+                    {group.people.map((p) => {
+                      const also = (listsOf.get(p.id) ?? []).filter((k) => k !== group.key);
+                      return (
+                        <li key={p.id}>
+                          <Link href={`/admin/profile/${p.id}`}>
+                            <span className="ov-avatar" aria-hidden="true">{p.name.trim().charAt(0)}</span>
+                            <span className="ov-person">
+                              <strong>{p.name}</strong>
+                              {also.length > 0 && (
+                                <span className="ov-also">
+                                  {also.map((k) => <span key={k} className="ui-badge">{tagOf.get(k)}</span>)}
+                                </span>
+                              )}
+                            </span>
+                            <span className={`ov-val${p.tone ? ` is-${p.tone}` : ""}`}><bdi>{p.note}</bdi></span>
+                            <ChevronLeft aria-hidden="true" className="ov-chev" />
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
 
-        <aside className="ov-side">
-          <section className="admin-card ov-panel">
-            <header className="ov-panel-head">
-              <h2><Package aria-hidden="true" /> الباقات</h2>
-              <Link href="/admin" className="ov-link">المشتركين <ChevronLeft aria-hidden="true" /></Link>
+      <section className="ov-section" aria-labelledby="ov-figures">
+        <h2 id="ov-figures" className="ov-title">الأرقام</h2>
+        <div className="ov-cards">
+          <section className="admin-card ov-card">
+            <header className="ov-sec-head">
+              <span className="ui-icon-tile"><Package aria-hidden="true" /></span>
+              <h3 className="ov-sec-title">الباقات</h3>
             </header>
             {planRows.length === 0 ? (
-              <p className="ov-empty">لا يوجد مشتركون بعد</p>
+              <p className="ov-note">لا يوجد مشتركون بعد</p>
             ) : (
-              <ul className="ov-plans" aria-label="عدد المشتركين في كل باقة">
+              <ul className="ov-rows" aria-label="عدد المشتركين في كل باقة">
                 {planRows.map((r) => (
-                  <li key={r.key || "none"}>
-                    <div className="ov-plan-line">
-                      <strong className="ov-plan-name">{r.name}</strong>
-                      <span className="ov-plan-count"><strong>{r.total}</strong> مشترك · {r.active} فعّال</span>
-                    </div>
+                  <li key={r.key || "none"} className="ov-row ov-row--bar">
+                    <span className="ov-row-label">{r.name}</span>
+                    <span className="ov-row-val">{r.total} مشترك · {r.active} فعّال</span>
                     <div className="ui-progress" role="presentation">
                       <span className="ui-progress-fill" style={{ width: `${(r.total / planPeak) * 100}%` }} />
                     </div>
@@ -349,88 +353,83 @@ export default async function AdminOverviewPage() {
                 ))}
               </ul>
             )}
-          </section>
-
-          <section className="admin-card ov-panel">
-            <header className="ov-panel-head">
-              <h2>التمارين هذا الأسبوع</h2>
-              <Link href="/admin/analytics" className="ov-link">التحليلات <ChevronLeft aria-hidden="true" /></Link>
-            </header>
-            <p className="ov-week-total">
-              <strong>{weekTotal}</strong> تمرين مسجّل من <strong>{weekTrainees}</strong> مشترك
-            </p>
-            <ol className="ov-chart" aria-label="عدد التمارين لكل يوم">
-              {week.map((d) => (
-                <li key={d.iso} title={`${d.label}: ${d.count}`}>
-                  <span className="ov-bar-value">{d.count || ""}</span>
-                  <span className="ov-bar" style={{ height: `${Math.max(4, (d.count / peak) * 100)}%` }} />
-                  <span className="ov-bar-label">{d.label}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="admin-card ov-panel ov-store">
-            <header className="ov-panel-head">
-              <h2><ShoppingBag aria-hidden="true" /> المتجر</h2>
-              <Link href="/admin/store" className="ov-link">لوحة المتجر <ChevronLeft aria-hidden="true" /></Link>
-            </header>
-            {store ? (
-              <div className="ov-store-figures">
-                <Link href="/admin/store/orders"><strong>{store.newOrders}</strong><span>طلبات جديدة</span></Link>
-                <Link href="/admin/store/orders"><strong>{formatIQD(store.monthSales)}</strong><span>مبيعات الشهر</span></Link>
-                <Link href="/admin/store/inventory"><strong>{store.lowStock}</strong><span>منتجات قاربت على النفاد</span></Link>
-              </div>
-            ) : (
-              <p className="ov-empty">يبدأ عرض الطلبات والمبيعات بعد تشغيل ملفات قاعدة بيانات المتجر.</p>
-            )}
-            <Link href="/store" target="_blank" prefetch={false} className="ov-store-open"><Store aria-hidden="true" /> فتح المتجر</Link>
-          </section>
-
-          <section className="admin-card ov-panel">
-            <h2 className="ov-panel-title">اختصارات</h2>
-            <div className="ov-actions">
-              {actions.map((a) => (
-                <Link key={a.href} href={a.href} className="ov-action">
-                  <a.icon aria-hidden="true" />
-                  <span>{a.label}</span>
-                </Link>
-              ))}
+            <div className="ov-btns">
+              <Link href="/admin" className="ui-btn ui-btn--secondary">
+                <Users aria-hidden="true" />
+                <span>المشتركين</span>
+              </Link>
             </div>
           </section>
-        </aside>
-      </div>
 
-      <section aria-label="الحسابات">
-        <h2 className="ov-title">الحسابات</h2>
-        <div className="ov-lists">
-          {accountLists.map((group) => (
-            <article key={group.title} className={`admin-card ov-list ov-tone--${group.tone}`}>
-              <header>
-                <span className={`ov-list-icon ui-icon-tile ui-icon-tile--sm ${TILE_TONE[group.tone]}`}><group.icon aria-hidden="true" /></span>
-                <h3>{group.title}</h3>
-                <span className="ov-count">{group.people.length}</span>
-              </header>
-              {group.people.length === 0 ? (
-                <p className="ov-empty">{group.empty}</p>
-              ) : (
-                <ul>
-                  {group.people.map((p) => (
-                    <li key={p.id}>
-                      <Link href={`/admin/profile/${p.id}`}>
-                        <span className="ov-avatar" aria-hidden="true">{p.name.trim().charAt(0)}</span>
-                        <span className="ov-person">
-                          <strong>{p.name}</strong>
-                          <small><bdi>{p.note}</bdi></small>
-                        </span>
-                        <ChevronLeft aria-hidden="true" className="ov-chev" />
-                      </Link>
+          <section className="admin-card ov-card">
+            <header className="ov-sec-head">
+              <span className="ui-icon-tile"><Dumbbell aria-hidden="true" /></span>
+              <h3 className="ov-sec-title">التمارين هذا الأسبوع</h3>
+              {weekTotal > 0 && <span className="ui-badge">{weekTotal} تمرين</span>}
+            </header>
+            {weekTotal === 0 ? (
+              <p className="ov-note">ما في تمارين مسجّلة هالأسبوع.</p>
+            ) : (
+              <>
+                <ul className="ov-rows">
+                  <li className="ov-row">
+                    <span className="ov-row-label">مشتركون تمرّنوا</span>
+                    <span className="ov-row-val">{weekTrainees}</span>
+                  </li>
+                </ul>
+                <ol className="ov-chart" aria-label="عدد التمارين لكل يوم">
+                  {week.map((d) => (
+                    <li key={d.iso} title={`${d.label}: ${d.count}`}>
+                      <span className="ov-bar-value">{d.count || ""}</span>
+                      <span className="ov-bar" style={{ height: `${Math.max(4, (d.count / peak) * 100)}%` }} />
+                      <span className="ov-bar-label">{d.label}</span>
                     </li>
                   ))}
-                </ul>
-              )}
-            </article>
-          ))}
+                </ol>
+              </>
+            )}
+            <div className="ov-btns">
+              <Link href="/admin/analytics" className="ui-btn ui-btn--secondary">
+                <TrendingUp aria-hidden="true" />
+                <span>التحليلات</span>
+              </Link>
+            </div>
+          </section>
+
+          <section className="admin-card ov-card">
+            <header className="ov-sec-head">
+              <span className="ui-icon-tile tone-success"><ShoppingBag aria-hidden="true" /></span>
+              <h3 className="ov-sec-title">المتجر</h3>
+            </header>
+            {store ? (
+              <ul className="ov-rows">
+                <li className="ov-row">
+                  <span className="ov-row-label">طلبات جديدة</span>
+                  <span className="ov-row-val">{store.newOrders}</span>
+                </li>
+                <li className="ov-row">
+                  <span className="ov-row-label">مبيعات الشهر</span>
+                  <span className="ov-row-val">{formatIQD(store.monthSales)}</span>
+                </li>
+                <li className="ov-row">
+                  <span className="ov-row-label">منتجات قاربت على النفاد</span>
+                  <span className={`ov-row-val${store.lowStock > 0 ? " is-warn" : ""}`}>{store.lowStock}</span>
+                </li>
+              </ul>
+            ) : (
+              <p className="ov-note">يبدأ عرض الطلبات والمبيعات بعد تشغيل ملفات قاعدة بيانات المتجر.</p>
+            )}
+            <div className="ov-btns">
+              <Link href="/admin/store" className="ui-btn ui-btn--secondary">
+                <ShoppingBag aria-hidden="true" />
+                <span>لوحة المتجر</span>
+              </Link>
+              <Link href="/store" target="_blank" prefetch={false} className="ui-btn ui-btn--secondary">
+                <Store aria-hidden="true" />
+                <span>فتح المتجر</span>
+              </Link>
+            </div>
+          </section>
         </div>
       </section>
     </div>

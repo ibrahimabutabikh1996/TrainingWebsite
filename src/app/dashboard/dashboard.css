@@ -124,12 +124,12 @@
 .tpd-meal-slot {
   background: var(--glass);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
 }
 
 .tpd-photo {
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-md);
   background: var(--glass);
   box-shadow: var(--elev-2);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);

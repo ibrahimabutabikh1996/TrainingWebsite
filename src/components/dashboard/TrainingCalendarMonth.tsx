@@ -42,7 +42,7 @@ const DAY_ACCENT_COLORS = [
   "#8B5CF6",
 ];
 
-function dayAccent(dayNumber: number): string {
+export function dayAccent(dayNumber: number): string {
   return DAY_ACCENT_COLORS[(Math.max(1, dayNumber) - 1) % DAY_ACCENT_COLORS.length];
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
 import { isSubscriptionExpired, daysRemaining } from "@/lib/subscription";
 import { Icon } from "@/components/Icon";
@@ -22,6 +23,9 @@ interface AccountManagerProps {
   canManageAccount?: boolean;
   /** Suspending and reactivating. False hides that button. */
   canSuspend?: boolean;
+  /** Which card to draw: the sign-in details and their controls («الحساب»
+   *  tab), or the subscription's validity and activations («الاشتراك» tab). */
+  view: "login" | "subscription";
 }
 
 export default function AccountManager({
@@ -29,7 +33,9 @@ export default function AccountManager({
   existingAccount: initialAccount,
   canManageAccount = true,
   canSuspend = true,
+  view,
 }: AccountManagerProps) {
+  const router = useRouter();
   const [account, setAccount] = useState(initialAccount);
   const [isCreating, setIsCreating] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -72,6 +78,10 @@ export default function AccountManager({
       if (res.ok) {
         setIsSuspended(data.is_suspended);
         toast.success(data.is_suspended ? "تم تعطيل الحساب" : "تم تفعيل الحساب");
+        /* The subscription card on the other tab is a second instance of this
+           component and shows the same state in its badge; reading the page
+           again hands it the new value. */
+        router.refresh();
       } else {
         toast.error(data.error || "حدث خطأ");
       }
@@ -185,6 +195,7 @@ export default function AccountManager({
       setAccount({ username: data.username });
       setIsSuspended(true);
       setIsCreating(false);
+      router.refresh();
     } catch {
       toast.error("حدث خطأ في الاتصال بالخادم");
     } finally {
@@ -199,15 +210,10 @@ export default function AccountManager({
     const isExpired = isSubscriptionExpired(effectiveEndsAt);
     const remaining = daysRemaining(effectiveEndsAt);
 
+    /* One word for the state, said the same way in the badge and in its line. */
     const statusTone = isSuspended ? "tone-warning" : isExpired ? "tone-danger" : "tone-success";
-      
-    const statusColor = isSuspended ? "var(--warning)" : isExpired ? "var(--error)" : "var(--success)";
-    const statusText = isSuspended
-      ? "حساب موقوف إدارياً"
-      : isExpired
-      ? "حساب معطل (انتهت الـ 30 يوماً)"
-      : "حساب المشترك فعّال ونشط";
-    const statusIcon = isSuspended ? "block" : isExpired ? "warning" : "verified_user";
+    const statusText = isSuspended ? "موقوف" : isExpired ? "منتهي" : "فعّال";
+    const statusClass = isSuspended ? "is-warn" : isExpired ? "is-bad" : "is-good";
 
     const activationDateFormatted = account.activation_date
       ? formatTimestamp(account.activation_date)
@@ -215,466 +221,260 @@ export default function AccountManager({
       ? formatTimestamp(account.created_at)
       : "--";
 
-    return (
-      <div
-        className="crm-modal-section ui-card"
-        style={{
-          padding: "28px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "24px",
-        }}
-      >
-        {/* Top Header & Quick Actions Bar */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "16px",
-            paddingBottom: "20px",
-            borderBottom: "1px solid var(--border)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
-            <div className={`ui-icon-tile ui-icon-tile--lg ui-icon-tile--lit ${statusTone}`}>
-              <Icon name={statusIcon} />
-            </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                <h3 style={{ margin: 0, fontSize: "1.3rem", fontWeight: 800, color: "var(--text)" }}>
-                  إدارة حساب الدخول والصلاحية
-                </h3>
-                <span className={`ui-badge ${statusTone}`}>
-                  <Icon name={isSuspended ? "block" : isExpired ? "error_outline" : "check_circle"} style={{ fontSize: "15px" }} />
-                  {statusText}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            {canManageAccount && (
-            <button
-              onClick={() => setIsChangingPassword(!isChangingPassword)}
-              className={`ui-btn ${isChangingPassword ? "ui-btn--primary" : "ui-btn--secondary"}`}
-            >
-              <Icon name="lock" style={{ fontSize: "18px", color: "var(--primary)" }} />
-              <span>تغيير كلمة المرور</span>
-            </button>
-            )}
-            {canManageAccount && (
-            <button
-              onClick={() => setIsChangingUsername(!isChangingUsername)}
-              className={`ui-btn ${isChangingUsername ? "ui-btn--primary" : "ui-btn--secondary"}`}
-            >
-              <Icon name="badge" style={{ fontSize: "18px", color: "var(--primary)" }} />
-              <span>تغيير اسم المستخدم</span>
-            </button>
-            )}
-            {canSuspend && (
-            <button
-              onClick={handleToggleSuspend}
-              disabled={isSuspendLoading}
-              className={`ui-btn ui-btn--secondary ${isSuspended ? "ui-btn--success" : "ui-btn--danger"}`}
-              style={{ color: isSuspended ? "var(--success-text)" : "var(--error-text)" }}
-            >
-              <Icon name={isSuspended ? "check_circle" : "block"} style={{ fontSize: "18px" }} />
-              <span>{isSuspendLoading ? "جاري التمكين..." : isSuspended ? "تفعيل الحساب" : "تعطيل الحساب"}</span>
-            </button>
-            )}
-          </div>
-        </div>
-
-        {/* Change Password Form Drawer */}
-        {isChangingPassword && (
-          <form
-            onSubmit={handleChangePassword}
-            style={{
-              background: "var(--bg3)",
-              padding: "20px 24px",
-              borderRadius: "var(--radius-lg)",
-              border: "1px solid var(--border)",
-              display: "flex",
-              gap: "16px",
-              alignItems: "flex-end",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ flex: "1 1 280px" }}>
-              <label style={{ display: "block", marginBottom: "8px", fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>
-                كلمة المرور الجديدة للمشترك ({account.username})
-              </label>
-              <div style={{ position: "relative" }}>
-                <input
-                  type="text"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="أدخل كلمة مرور قوية (8 أحرف على الأقل)"
-                  className="ui-field-control"
-                  style={{ paddingInlineEnd: "40px", fontSize: "0.95rem" }}
-                  required
-                  minLength={8}
-                />
-                <Icon
-                  name="lock"
-                  style={{
-                    position: "absolute",
-                    top: "50%",
-                    left: "14px",
-                    transform: "translateY(-50%)",
-                    color: "var(--text-muted)",
-                    pointerEvents: "none",
-                  }}
-                />
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "10px" }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsChangingPassword(false);
-                  setNewPassword("");
-                }}
-                className="crm-btn-secondary"
-                style={{ padding: "12px 20px", height: "fit-content" }}
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                disabled={isPasswordLoading}
-                className="crm-btn-primary"
-                style={{ padding: "12px 28px", fontWeight: 700, height: "fit-content" }}
-              >
-                {isPasswordLoading ? "جاري الحفظ..." : "حفظ كلمة المرور"}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Change Username Form Drawer */}
-        {isChangingUsername && (
-          <form
-            onSubmit={handleChangeUsername}
-            style={{
-              background: "var(--bg3)",
-              padding: "20px 24px",
-              borderRadius: "var(--radius-lg)",
-              border: "1px solid var(--border)",
-              display: "flex",
-              gap: "16px",
-              alignItems: "flex-end",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ flex: "1 1 280px" }}>
-              <label style={{ display: "block", marginBottom: "8px", fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>
-                اسم المستخدم الجديد للمشترك ({account.username})
-              </label>
-              <div style={{ position: "relative" }}>
-                <input
-                  type="text"
-                  value={nextUsername}
-                  /* Lowercased as it is typed, not only on the server: the coach
-                     has to see the name that will actually be stored, or they
-                     dictate one casing over the phone and the account carries
-                     another. */
-                  onChange={(e) => setNextUsername(e.target.value.trim().toLowerCase())}
-                  placeholder="حروف إنجليزية أو أرقام أو . _ - (3 إلى 32 خانة)"
-                  className="ui-field-control"
-                  style={{ paddingInlineEnd: "40px", fontSize: "0.95rem" }}
-                  required
-                  minLength={3}
-                  maxLength={32}
-                />
-                <Icon
-                  name="badge"
-                  style={{
-                    position: "absolute",
-                    top: "50%",
-                    left: "14px",
-                    transform: "translateY(-50%)",
-                    color: "var(--text-muted)",
-                    pointerEvents: "none",
-                  }}
-                />
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "10px" }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsChangingUsername(false);
-                  setNextUsername("");
-                }}
-                className="crm-btn-secondary"
-                style={{ padding: "12px 20px", height: "fit-content" }}
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                disabled={isUsernameLoading}
-                className="crm-btn-primary"
-                style={{ padding: "12px 28px", fontWeight: 700, height: "fit-content" }}
-              >
-                {isUsernameLoading ? "جاري الحفظ..." : "حفظ اسم المستخدم"}
-              </button>
-            </div>
-            {/* Its own line, so the row above stays two items aligned on one
-                baseline. Inside the field's column it made that column taller
-                than the buttons', and `flex-end` then levelled the buttons with
-                the bottom of this sentence instead of the input. */}
-            <p style={{ flexBasis: "100%", margin: 0, fontSize: "0.82rem", color: "var(--warning-text)", fontWeight: 600 }}>
-              تنبيه: سيتم تسجيل خروج المشترك فوراً، وعليه الدخول بالاسم الجديد.
-            </p>
-          </form>
-        )}
-
-        {/* 2-Column Info Cards Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: "20px" }}>
-          
-          {/* Card 1: Username & Access Details */}
-          <div
-            className="ui-card"
-            style={{
-              padding: "22px",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "16px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div className="ui-icon-tile">
-                <Icon name="person" />
-              </div>
-              <div>
-                <h4 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 800, color: "var(--text)" }}>بيانات الدخول (اسم المستخدم)</h4>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: "var(--bg2)",
-                padding: "14px 18px",
-                borderRadius: "var(--radius-lg)",
-                border: "1px solid var(--border)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-              }}
-            >
-              <span style={{ fontSize: "0.95rem", color: "var(--text-muted)", fontWeight: 600 }}>اسم المستخدم:</span>
-              <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--primary)", letterSpacing: "0.5px" }}>
-                {account.username}
-              </span>
-            </div>
-          </div>
-
-          {/* Card 2: Validity & Time Horizon */}
-          <div
-            className="ui-card"
-            style={{
-              padding: "22px",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "16px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div className={`ui-icon-tile ${isExpired ? "tone-danger" : "tone-success"}`}>
-                <Icon name="schedule" />
-              </div>
-              <div>
-                <h4 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 800, color: "var(--text)" }}>صلاحية والوقت المتبقي للاشتراك</h4>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: "var(--bg2)",
-                padding: "14px 18px",
-                borderRadius: "var(--radius-lg)",
-                border: "1px solid var(--border)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                flexWrap: "wrap",
-              }}
-            >
-              <span style={{ fontSize: "0.95rem", color: "var(--text-muted)", fontWeight: 600 }}>حالة الصلاحية:</span>
-              {effectiveEndsAt ? (
-                <span
-                  style={{
-                    fontWeight: 800,
-                    fontSize: "0.95rem",
-                    color: isExpired ? "var(--error-text)" : "var(--success-text)",
-                  }}
-                >
-                  {isExpired
-                    ? `انتهى في ${formatTimestamp(effectiveEndsAt)}`
-                    : `ينتهي في ${formatTimestamp(effectiveEndsAt)}${
-                        remaining !== null ? ` (${remaining} يوماً متبقي)` : ""
-                      }`}
-                </span>
-              ) : (
-                <span style={{ fontWeight: 700, color: "var(--text-muted)" }}>في انتظار التفعيل</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Renewals & Activations Grid */}
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px" }}>
-            <Icon name="calendar_month" style={{ color: "var(--primary)", fontSize: "22px" }} />
-            <h5 style={{ margin: 0, color: "var(--text)", fontSize: "1.1rem", fontWeight: 800 }}>
-              سجل التفعيلات وتواريخ الاشتراك
-            </h5>
-            <span className="ui-badge">
-              {1 + renewals.length} تفعيل
+    /* The page draws this card twice, once per tab: the sign-in details with
+       their controls under «الحساب», the subscription's validity and
+       activations under «الاشتراك». Both are drawn with the page's levels — see
+       "One way to draw each level" in crm.css. */
+    if (view === "login") {
+      return (
+        <section className="crm-modal-section ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+          <div className="sub-sec-head">
+            <span className="ui-icon-tile"><Icon name="person" /></span>
+            <h3 className="sub-sec-title">بيانات الدخول</h3>
+            <span className={`ui-badge ${isSuspended ? "tone-warning" : "tone-success"}`}>
+              {isSuspended ? "الدخول موقوف" : "الدخول مسموح"}
             </span>
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))",
-              gap: "14px",
-            }}
-          >
-            {/* Activation Month Card */}
-            <div
-              className="ui-card"
-              style={{
-                padding: "16px 20px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-                position: "relative",
-                overflow: "hidden",
-              }}
-            >
-              <div style={{ position: "absolute", top: 0, right: 0, width: "4px", height: "100%", background: "var(--primary)" }} />
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--text)", fontWeight: 700, fontSize: "0.98rem" }}>
-                <Icon name="calendar_today" style={{ color: "var(--primary)", fontSize: "20px" }} />
-                <span>الشهر الأول (تاريخ التفعيل)</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginInlineStart: "28px" }}>
-                <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>التاريخ:</span>
-                <span style={{ fontWeight: 800, color: "var(--text)", fontSize: "1rem", letterSpacing: "0.5px" }}>
-                  {activationDateFormatted}
-                </span>
-              </div>
+          <div className="sub-part">
+            <ul className="sub-rows">
+              <li className="sub-row">
+                <span className="sub-row-label">اسم المستخدم</span>
+                <span className="sub-row-val" dir="ltr">{account.username}</span>
+              </li>
+            </ul>
+
+            <div className="sub-btns">
+              {canManageAccount && (
+                <button
+                  type="button"
+                  onClick={() => setIsChangingPassword(!isChangingPassword)}
+                  className={`ui-btn ${isChangingPassword ? "ui-btn--primary" : "ui-btn--secondary"}`}
+                >
+                  <Icon name="lock" />
+                  <span>تغيير كلمة المرور</span>
+                </button>
+              )}
+              {canManageAccount && (
+                <button
+                  type="button"
+                  onClick={() => setIsChangingUsername(!isChangingUsername)}
+                  className={`ui-btn ${isChangingUsername ? "ui-btn--primary" : "ui-btn--secondary"}`}
+                >
+                  <Icon name="badge" />
+                  <span>تغيير اسم المستخدم</span>
+                </button>
+              )}
+              {canSuspend && (
+                <button
+                  type="button"
+                  onClick={handleToggleSuspend}
+                  disabled={isSuspendLoading}
+                  className={`ui-btn ui-btn--secondary ${isSuspended ? "ui-btn--success" : "ui-btn--danger"}`}
+                  style={{ color: isSuspended ? "var(--success-text)" : "var(--error-text)" }}
+                >
+                  <Icon name={isSuspended ? "check_circle" : "block"} />
+                  <span>{isSuspendLoading ? "جاري الحفظ..." : isSuspended ? "تفعيل الحساب" : "تعطيل الحساب"}</span>
+                </button>
+              )}
             </div>
-
-            {/* Subsequent renewals */}
-            {renewals.map((r, idx) => (
-              <div
-                key={idx}
-                className="ui-card"
-                style={{
-                  padding: "16px 20px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
-                  position: "relative",
-                  overflow: "hidden",
-                }}
-              >
-                <div style={{ position: "absolute", top: 0, right: 0, width: "4px", height: "100%", background: "var(--success)" }} />
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--text)", fontWeight: 700, fontSize: "0.98rem" }}>
-                  <Icon name="calendar_today" style={{ color: "var(--success-text)", fontSize: "20px" }} />
-                  <span>{r.label}</span>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginInlineStart: "28px" }}>
-                  <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>التاريخ:</span>
-                  <span style={{ fontWeight: 800, color: "var(--text)", fontSize: "1rem", letterSpacing: "0.5px" }}>
-                    {formatTimestamp(r.date)}
-                  </span>
-                </div>
-              </div>
-            ))}
           </div>
-        </div>
-      </div>
-    );
-  }
 
-  return (
-    <div className="crm-modal-section" style={{ background: 'var(--bg2)', padding: '24px', borderRadius: "var(--radius-lg)", border: '1px dashed var(--border)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isCreating ? '24px' : '0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <Icon name="person_add" style={{ color: 'var(--text-muted)', fontSize: '28px' }} />
-          <div>
-            <h4 style={{ margin: 0, fontSize: '1.2rem', color: 'var(--text)' }}>حساب المشترك</h4>
-            <p style={{ margin: '4px 0 0 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>لم يتم إنشاء حساب دخول لهذا المشترك بعد.</p>
-          </div>
-        </div>
-        {!isCreating && canManageAccount && (
-          <button
-            onClick={() => setIsCreating(true)}
-            className="crm-btn-primary"
-            style={{ padding: '8px 20px' }}
-          >
-            إنشاء حساب
-          </button>
-        )}
-      </div>
-
-      {isCreating && (
-        <form onSubmit={handleCreateAccount} style={{ background: 'var(--bg3)', padding: '20px', borderRadius: "var(--radius-sm)", border: '1px solid var(--border)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px', marginBottom: '20px' }}>
-            <div>
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text)' }}>اسم المستخدم</label>
-              <input 
-                type="text" 
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="مثال: ahmed123"
-                className="ui-field-control"
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text)' }}>كلمة المرور</label>
-              <input 
-                type="password" 
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="أدخل كلمة مرور قوية (8 أحرف على الأقل)"
+          {isChangingPassword && (
+            <form onSubmit={handleChangePassword} className="sub-part">
+              <h4 className="sub-part-head">
+                <Icon name="lock" />
+                <span className="sub-part-title">كلمة المرور الجديدة</span>
+              </h4>
+              <input
+                type="text"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="8 أحرف على الأقل"
+                aria-label={`كلمة المرور الجديدة للمشترك ${account.username}`}
                 className="ui-field-control"
                 required
                 minLength={8}
               />
+              <div className="sub-btns">
+                <button type="submit" disabled={isPasswordLoading} className="ui-btn ui-btn--primary">
+                  {isPasswordLoading ? "جاري الحفظ..." : "حفظ كلمة المرور"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsChangingPassword(false);
+                    setNewPassword("");
+                  }}
+                  className="ui-btn ui-btn--secondary"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          )}
+
+          {isChangingUsername && (
+            <form onSubmit={handleChangeUsername} className="sub-part">
+              <h4 className="sub-part-head">
+                <Icon name="badge" />
+                <span className="sub-part-title">اسم المستخدم الجديد</span>
+              </h4>
+              <input
+                type="text"
+                value={nextUsername}
+                /* Lowercased as it is typed, not only on the server: the coach
+                   has to see the name that will actually be stored, or they
+                   dictate one casing over the phone and the account carries
+                   another. */
+                onChange={(e) => setNextUsername(e.target.value.trim().toLowerCase())}
+                placeholder="حروف إنجليزية أو أرقام أو . _ - (3 إلى 32 خانة)"
+                aria-label={`اسم المستخدم الجديد للمشترك ${account.username}`}
+                className="ui-field-control"
+                required
+                minLength={3}
+                maxLength={32}
+              />
+              <p className="sub-part-desc">سيتم تسجيل خروج المشترك فوراً، وعليه الدخول بالاسم الجديد.</p>
+              <div className="sub-btns">
+                <button type="submit" disabled={isUsernameLoading} className="ui-btn ui-btn--primary">
+                  {isUsernameLoading ? "جاري الحفظ..." : "حفظ اسم المستخدم"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsChangingUsername(false);
+                    setNextUsername("");
+                  }}
+                  className="ui-btn ui-btn--secondary"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <section className="crm-modal-section ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          <span className="ui-icon-tile"><Icon name="event_available" /></span>
+          <h3 className="sub-sec-title">الاشتراك</h3>
+          <span className={`ui-badge ${statusTone}`}>{statusText}</span>
+        </div>
+
+        <div className="sub-part">
+          <h4 className="sub-part-head">
+            <Icon name="schedule" />
+            <span className="sub-part-title">الصلاحية</span>
+          </h4>
+          <ul className="sub-rows">
+            <li className="sub-row">
+              <span className="sub-row-label">{isExpired ? "انتهى في" : "ينتهي في"}</span>
+              <span className={`sub-row-val ${statusClass}`}>{formatTimestamp(effectiveEndsAt)}</span>
+            </li>
+            {!isExpired && remaining !== null && (
+              <li className="sub-row">
+                <span className="sub-row-label">الأيام المتبقية</span>
+                <span className="sub-row-val">{remaining} يوماً</span>
+              </li>
+            )}
+          </ul>
+        </div>
+
+        <div className="sub-part">
+          <h4 className="sub-part-head">
+            <Icon name="calendar_month" />
+            <span className="sub-part-title">سجل التفعيلات</span>
+            <span className="ui-badge">{1 + renewals.length} تفعيل</span>
+          </h4>
+          <ul className="sub-rows">
+            <li className="sub-row">
+              <span className="sub-row-label">الشهر الأول (التفعيل)</span>
+              <span className="sub-row-val">{activationDateFormatted}</span>
+            </li>
+            {renewals.map((r, idx) => (
+              <li key={idx} className="sub-row">
+                <span className="sub-row-label">{r.label}</span>
+                <span className="sub-row-val">{formatTimestamp(r.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    );
+  }
+
+  /* No account yet: it is created from the «الحساب» tab, so this one says so. */
+  if (view === "subscription") {
+    return (
+      <section className="crm-modal-section ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+        <div className="sub-sec-head">
+          <span className="ui-icon-tile"><Icon name="event_available" /></span>
+          <h3 className="sub-sec-title">الاشتراك</h3>
+        </div>
+        <p className="sub-note">لا يوجد حساب دخول لهذا المشترك بعد. أنشئه من تبويب «الحساب».</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="crm-modal-section ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+      <div className="sub-sec-head">
+        <span className="ui-icon-tile"><Icon name="person_add" /></span>
+        <h3 className="sub-sec-title">بيانات الدخول</h3>
+        <span className="ui-badge tone-warning">لا يوجد حساب</span>
+      </div>
+
+      {!isCreating ? (
+        <div className="sub-part">
+          <p className="sub-part-desc">لم يتم إنشاء حساب دخول لهذا المشترك بعد.</p>
+          {canManageAccount && (
+            <div className="sub-btns">
+              <button type="button" onClick={() => setIsCreating(true)} className="ui-btn ui-btn--primary">
+                <Icon name="person_add" />
+                <span>إنشاء حساب</span>
+              </button>
             </div>
-          </div>
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-            <button 
-              type="button"
-              onClick={() => setIsCreating(false)}
-              className="ui-btn ui-btn--secondary"
-              disabled={isLoading}
-            >
-              إلغاء
-            </button>
-            <button 
-              type="submit"
-              className="crm-btn-primary"
-              style={{ padding: '10px 24px' }}
-              disabled={isLoading}
-            >
+          )}
+        </div>
+      ) : (
+        <form onSubmit={handleCreateAccount} className="sub-part">
+          <h4 className="sub-part-head">
+            <Icon name="person_add" />
+            <span className="sub-part-title">حساب جديد</span>
+          </h4>
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="اسم المستخدم، مثال: ahmed123"
+            aria-label="اسم المستخدم"
+            className="ui-field-control"
+            required
+          />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="كلمة المرور (8 أحرف على الأقل)"
+            aria-label="كلمة المرور"
+            className="ui-field-control"
+            required
+            minLength={8}
+          />
+          <div className="sub-btns">
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={isLoading}>
               {isLoading ? "جاري الإنشاء..." : "حفظ الحساب"}
+            </button>
+            <button type="button" onClick={() => setIsCreating(false)} className="ui-btn ui-btn--secondary" disabled={isLoading}>
+              إلغاء
             </button>
           </div>
         </form>
       )}
-    </div>
+    </section>
   );
 }

@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { formatDayAndDate } from "@/lib/trainingDates";
+import { useState, type CSSProperties } from "react";
+import { formatDate, weekdayName } from "@/lib/trainingDates";
 import { Icon } from "@/components/Icon";
-import { isSupersetExercise, type Day } from "@/types/admin";
+import { isSupersetExercise, type Day, type DayExercise } from "@/types/admin";
+import { arabicCount, EXERCISE } from "@/lib/arabicCount";
+import { getEmbedUrl, safeVideoUrl } from "@/lib/videoEmbed";
+import VideoPlayer from "@/components/VideoPlayer";
+import AdminModal from "@/app/admin/components/AdminModal";
+import { DayMuscles, ExerciseFacts, ExerciseMuscle, ExerciseVideoButton, RestFact, restLabel } from "@/components/ExerciseFacts";
 import {
   TrainingCalendarMonth,
+  dayAccent,
   type TrainedDay,
 } from "@/components/dashboard/TrainingCalendarMonth";
 
@@ -32,6 +38,9 @@ export interface WorkoutLogRow {
   weight: number | null;
   /** `YYYY-MM-DD`, which is what makes filtering a month a string comparison. */
   session_date: string;
+  /** The muscle the exercise works, from the exercise library — see
+   *  `AdminSubscriptionTimeline`. Absent when it could not be found there. */
+  target_muscle?: string | null;
 }
 
 type Row = WorkoutLogRow;
@@ -54,29 +63,29 @@ export default function WorkoutProgress({
   calendarDays = [],
   planDays,
   emptyNote = "لم يسجّل المشترك أي أوزان بعد. تظهر هنا الأوزان التي يدخلها أثناء التمرين.",
+  defaultOpen = false,
 }: {
   rows: Row[];
   trainedDays?: TrainedDay[];
   calendarDays?: TrainedDay[];
   planDays?: Day[];
   emptyNote?: string;
+  /** Open on arrival: the month in progress, where this is what is looked at. */
+  defaultOpen?: boolean;
 }) {
   /* The day the coach pressed on in the calendar, or null for none yet.
      Declared above the empty-state return because a hook cannot sit behind one. */
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [video, setVideo] = useState<{ url: string; name: string } | null>(null);
 
   if (rows.length === 0 && calendarDays.length === 0) {
     return (
-      <div className="crm-modal-section">
-        <h4 className="crm-modal-section-title">
+      <div className="sub-part">
+        <h4 className="sub-part-head">
           <Icon name="monitoring" />
-          سجل الأوزان ومتابعة التقدّم
+          <span className="sub-part-title">سجل التمارين</span>
         </h4>
-        <p
-          style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.9rem" }}
-        >
-          {emptyNote}
-        </p>
+        <p className="sub-note">{emptyNote}</p>
       </div>
     );
   }
@@ -87,26 +96,27 @@ export default function WorkoutProgress({
      and this would be an empty map every other render. */
   const dayExercises = new Map<
     string,
-    { name: string; sets: Map<number, Row> }
+    { name: string; muscle: string | null; sets: Map<number, Row> }
   >();
-  /* The columns of that day's table: every round number any of its exercises
-     reached, not the longest exercise's count — an exercise may be missing a
-     round the others have, and that is a gap in its row, not a missing column. */
-  const daySetIndexes = new Set<number>();
   if (selectedDate) {
     for (const r of rows) {
       if (r.session_date !== selectedDate) continue;
       let ex = dayExercises.get(r.exercise_id);
       if (!ex) {
-        ex = { name: r.exercise_name, sets: new Map() };
+        ex = { name: r.exercise_name, muscle: null, sets: new Map() };
         dayExercises.set(r.exercise_id, ex);
       }
       ex.name = r.exercise_name;
+      ex.muscle = r.target_muscle ?? ex.muscle;
       ex.sets.set(r.set_index, r);
-      daySetIndexes.add(r.set_index);
     }
   }
-  const daySets = [...daySetIndexes].sort((a, b) => a - b);
+
+  /* Which course day the selected date was — "اليوم 2" — read off the
+     calendar's own marks. A date can hold two sessions, hence a list. */
+  const selectedDayNumbers = selectedDate
+    ? [...new Set(calendarDays.filter((d) => d.date === selectedDate).map((d) => d.day_number))]
+    : [];
 
   /* The rows in the order the plan lists them, not the alphabetical order the
      query returns. An exercise the plan no longer holds goes last, in the order
@@ -119,64 +129,60 @@ export default function WorkoutProgress({
   }
   /* The exercises inside a superset frame, whose rows carry a tint of their own. */
   const supersetIds = new Set<string>();
+  /* What the course asks of each exercise, and the frame a superset's are in. */
+  const planned = new Map<string, { ex: DayExercise; superset?: DayExercise }>();
+  for (const d of planDays ?? []) {
+    for (const e of d.exercises ?? []) {
+      if (isSupersetExercise(e)) for (const it of e.items ?? []) planned.set(it.id, { ex: it, superset: e });
+      else planned.set(e.id, { ex: e });
+    }
+  }
   for (const d of planDays ?? []) {
     for (const s of (d.exercises ?? []).filter(isSupersetExercise)) {
       for (const it of s.items ?? []) supersetIds.add(it.id);
     }
   }
-  const supersetTint = "color-mix(in srgb, var(--primary) 12%, var(--bg2))";
+  /* Each exercise's target muscle as the course copied it — the fallback when
+     the library could not give one (`target_muscle` on the rows comes first). */
+  const exerciseMuscle = new Map<string, string>();
+  for (const d of planDays ?? []) {
+    for (const e of (d.exercises ?? []).flatMap((e) => (isSupersetExercise(e) ? e.items ?? [] : [e]))) {
+      if (e.target_muscle) exerciseMuscle.set(e.id, e.target_muscle);
+    }
+  }
+  /* The muscles the selected day targets: what the coach chose for that course
+     day, or — for a course saved before days carried muscles — the target
+     muscles of the exercises logged on it. */
+  const dayMuscles = [
+    ...new Set(
+      selectedDayNumbers.flatMap((n) => planDays?.[n - 1]?.muscles ?? []),
+    ),
+  ];
+  if (dayMuscles.length === 0) {
+    for (const [id, ex] of dayExercises) {
+      const m = ex.muscle ?? exerciseMuscle.get(id);
+      if (m && !dayMuscles.includes(m)) dayMuscles.push(m);
+    }
+  }
   const dayRows = [...dayExercises.entries()].sort(
     ([a], [b]) =>
       (planOrder.get(a) ?? planOrder.size) -
       (planOrder.get(b) ?? planOrder.size),
   );
+  /* A superset's rest is said once, on the first of its exercises listed. */
+  const saysSupersetRest = (id: string) => {
+    const frame = planned.get(id)?.superset;
+    return !!frame && dayRows.find(([other]) => planned.get(other)?.superset === frame)?.[0] === id;
+  };
 
-  /* Same container as the month record and the weigh-in chart beside it: one
-     radius, one border, one background, so the three tabs of a month read as
-     three of a kind. `--border-strong` because `--border` is within seven units
-     of `--bg2` and the outline all but disappeared into it. */
+  /* A part of whichever card holds it: its heading drawn like every other part
+     of the subscriber page — see "One way to draw each level" in crm.css. */
   return (
-    <details
-      className="crm-modal-section"
-      style={{
-        background: "var(--bg2)",
-        padding: "24px",
-        borderRadius: "var(--radius-xl)",
-        border: "1px solid var(--border-strong)",
-      }}
-    >
-      <summary
-        className="crm-modal-section-title"
-        style={{
-          margin: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "8px",
-          cursor: "pointer",
-          listStyle: "none",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <Icon
-            name="monitoring"
-            style={{ color: "var(--primary)", fontSize: "24px" }}
-          />
-          <span
-            style={{
-              fontSize: "1.2rem",
-              color: "var(--text)",
-              fontWeight: 600,
-            }}
-          >
-            سجل الأوزان ومتابعة التقدّم
-          </span>
-        </div>
-        <Icon
-          name="expand_more"
-          className="accordion-icon"
-          style={{ color: "var(--text-muted)" }}
-        />
+    <details className="sub-part" open={defaultOpen || undefined}>
+      <summary className="sub-part-head">
+        <Icon name="monitoring" />
+        <span className="sub-part-title">سجل التمارين</span>
+        <Icon name="expand_more" className="sub-sec-chev" />
       </summary>
 
       {/* Calendar and log side by side, each in its own outlined panel — the two
@@ -186,7 +192,7 @@ export default function WorkoutProgress({
           two bases no longer fit, which is the narrow layout. */}
       <div
         style={{
-          marginTop: "24px",
+          marginTop: "var(--space-3)",
           display: "flex",
           alignItems: "flex-start",
           gap: "var(--space-5)",
@@ -235,25 +241,39 @@ export default function WorkoutProgress({
           it says so and shows nothing. */}
           {selectedDate ? (
             <>
+              {/* The day itself, set apart as a heading in two rows: one line
+                  with the weekday, the date, which course day it was and how
+                  many exercises, then the muscles it targets under it.
+                  Coloured as the day's mark in the calendar beside it — the
+                  first course day when a date holds two. */}
               <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "var(--space-3)",
-                  flexWrap: "wrap",
-                  marginBottom: "var(--space-4)",
-                }}
+                className="crm-wp-day-head"
+                style={
+                  selectedDayNumbers.length > 0
+                    ? ({ "--day-accent": dayAccent(selectedDayNumbers[0]) } as CSSProperties)
+                    : undefined
+                }
               >
-                <span
-                  style={{
-                    color: "var(--text)",
-                    fontWeight: 700,
-                    fontSize: "0.95rem",
-                  }}
-                >
-                  {formatDayAndDate(selectedDate)}
-                </span>
+                <div className="crm-wp-day-main">
+                  <span className="crm-wp-day-icon">
+                    <Icon name="calendar_month" />
+                  </span>
+                  <span className="crm-wp-day-name">{weekdayName(selectedDate)}</span>
+                  <span className="crm-wp-day-date">{formatDate(selectedDate)}</span>
+                  <div className="crm-wp-day-badges">
+                    {selectedDayNumbers.map((n) => (
+                      <span key={n} className="crm-wp-tag crm-wp-tag--day">
+                        اليوم {n}
+                      </span>
+                    ))}
+                    {dayExercises.size > 0 && (
+                      <span className="crm-wp-tag">
+                        {arabicCount(dayExercises.size, EXERCISE)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <DayMuscles muscles={dayMuscles} />
               </div>
 
               {dayExercises.size === 0 ? (
@@ -270,103 +290,85 @@ export default function WorkoutProgress({
                   لا توجد أوزان مسجّلة في هذا اليوم ضمن هذه الفترة.
                 </p>
               ) : (
-                /* Two parts and no more: the exercise, then a column per round carrying
-         that round's reps and weight. Scrolls inside its own box like the
-         progression table, for a day that ran to many rounds. */
-                <div className="crm-wp-scroll">
-                  <table className="crm-wp-table">
-                    <thead>
-                      <tr>
-                        {/* The head carries no fill of its own — a label line over a rule
-                  reads lighter than a banded row, and the rule is the strong
-                  border so the head is told apart from the row separators. */}
-                        <th className="crm-wp-name">
-                          التمرين
-                        </th>
-                        {daySets.map((setIndex) => (
-                          <th key={setIndex} className="crm-wp-set">
-                            سيت {setIndex + 1}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dayRows.map(([exId, ex]) => (
-                        <tr key={exId}>
-                          {/* The name column is sticky, so it needs a fill to hide what
-                    scrolls under it — `--bg2` is the panel's own ground, which
-                    is why the column reads as no fill at all. The rule at its
-                    end is what separates it from the numbers. */}
-                          <td
-                            className="crm-wp-name"
-                            style={{
-                              background: supersetIds.has(exId) ? supersetTint : "var(--bg2)",
-                            }}
-                          >
-                            {ex.name}
-                          </td>
-                          {daySets.map((setIndex) => {
-                            const cell = ex.sets.get(setIndex);
-                            return (
-                              <td
-                                key={setIndex}
-                                className="crm-wp-set"
-                                data-label={`سيت ${setIndex + 1}`}
-                                style={{
-                                  background: supersetIds.has(exId) ? supersetTint : undefined,
-                                }}
-                              >
-                                {cell ? (
-                                  <>
-                                    {/* Reps first, as they are read — small and quiet.
-                              The weight is the number the eye comes for, so it
-                              carries the size, with its unit kept out of the
-                              way. */}
-                                    <div
-                                      style={{
-                                        color: "var(--text-muted)",
-                                        fontSize: "0.72rem",
-                                        lineHeight: 1.4,
-                                      }}
-                                    >
-                                      {cell.reps ? `${cell.reps} تكرار` : "—"}
-                                    </div>
-                                    <div
-                                      style={{
-                                        color: "var(--text)",
-                                        fontWeight: 600,
-                                        fontSize: "0.98rem",
-                                        lineHeight: 1.3,
-                                      }}
-                                    >
-                                      {cell.weight != null ? cell.weight : "—"}
-                                      {cell.weight != null && (
-                                        <span
-                                          style={{
-                                            color: "var(--text-muted)",
-                                            fontWeight: 500,
-                                            fontSize: "0.68rem",
-                                            marginInlineStart: 3,
-                                          }}
-                                        >
-                                          كغم
-                                        </span>
-                                      )}
-                                    </div>
-                                  </>
-                                ) : (
-                                  <span style={{ color: "var(--text-muted)" }}>
-                                    —
-                                  </span>
-                                )}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                /* One card per exercise, in the course's order and numbered by it,
+                   and one line per round inside it: the round, its weight, its
+                   reps. Each exercise lists only the rounds it has. Round 999 is
+                   not a round — it is the "finished" button on the trainee's
+                   screen (WorkoutPlan) — so it shows as a tag, not as a line. */
+                <ol className="crm-wp-list">
+                  {dayRows.map(([exId, ex], i) => {
+                    const sets = [...ex.sets.entries()]
+                      .filter(([setIndex]) => setIndex !== 999)
+                      .sort(([a], [b]) => a - b);
+                    const finishedByHand = ex.sets.has(999);
+                    const plan = planned.get(exId);
+                    const videoUrl = safeVideoUrl(plan?.ex.video_url || "");
+                    return (
+                      <li
+                        key={exId}
+                        className={`crm-wp-card${supersetIds.has(exId) ? " is-superset" : ""}`}
+                      >
+                        <div className="crm-wp-card-head">
+                          <span className="crm-wp-num">{i + 1}</span>
+                          <div className="xf-title">
+                            <span className="crm-wp-ex-name">{ex.name}</span>
+                            {(ex.muscle ?? exerciseMuscle.get(exId)) && (
+                              <ExerciseMuscle>{ex.muscle ?? exerciseMuscle.get(exId)}</ExerciseMuscle>
+                            )}
+                          </div>
+                          {videoUrl && getEmbedUrl(videoUrl) && (
+                            <ExerciseVideoButton
+                              name={ex.name}
+                              onClick={() => setVideo({ url: videoUrl, name: ex.name })}
+                            />
+                          )}
+                        </div>
+                        {plan && (
+                          <ExerciseFacts
+                            sets={plan.ex.sets}
+                            reps={plan.ex.reps}
+                            rest={plan.superset ? undefined : restLabel(plan.ex)}
+                          />
+                        )}
+                        {(supersetIds.has(exId) || finishedByHand) && (
+                          <div className="crm-wp-card-tags">
+                            {supersetIds.has(exId) && (
+                              <span className="crm-wp-tag crm-wp-tag--accent">
+                                <Icon name="layers" />
+                                سوبر سيت
+                              </span>
+                            )}
+                            {plan?.superset && saysSupersetRest(exId) && (
+                              <RestFact rest={restLabel(plan.superset)} />
+                            )}
+                            {finishedByHand && (
+                              <span className="crm-wp-tag">
+                                <Icon name="check_circle" />
+                                أنهاه يدوياً
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {sets.length > 0 && (
+                          <ul className="crm-wp-sets">
+                            {sets.map(([setIndex, cell]) => (
+                              <li key={setIndex} className="crm-wp-set-row">
+                                <span className="crm-wp-set-label">سيت {setIndex + 1}</span>
+                                <span className="crm-wp-weight">
+                                  {cell.weight != null ? cell.weight : "—"}
+                                  {cell.weight != null && <small>كغم</small>}
+                                </span>
+                                <span className="crm-wp-reps">
+                                  {cell.reps ? `× ${cell.reps} تكرار` : "—"}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </>
           ) : rows.length === 0 ? (
@@ -395,6 +397,16 @@ export default function WorkoutProgress({
           )}
         </div>
       </div>
+
+      <AdminModal
+        isOpen={!!video}
+        onClose={() => setVideo(null)}
+        title={video?.name ?? ""}
+        icon="play_circle"
+        maxWidth={800}
+      >
+        {video && <VideoPlayer key={video.url} url={video.url} title={video.name} />}
+      </AdminModal>
     </details>
   );
 }

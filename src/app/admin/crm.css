@@ -149,11 +149,11 @@
   }
 }
 
-/* Matches .welcome-text h1 on the trainee dashboard. */
+/* The same size and face as the overview's heading (.ov-head h1), so the
+   admin pages open alike. */
 .crm-hero-title {
-  font-family: var(--font-display);
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 400;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
   color: var(--admin-on-surface);
   margin: 0 0 8px 0;
   letter-spacing: 0;
@@ -161,8 +161,8 @@
 }
 
 .crm-hero-subtitle {
-  color: var(--admin-outline);
-  font-size: var(--text-base);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
   margin: 0;
 }
 
@@ -229,9 +229,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: var(--ctl-h-md);
   background: var(--admin-bg-2);
   border: 1px solid color-mix(in srgb, var(--admin-on-surface) 6%, transparent);
-  padding: 12px 16px;
+  padding: 0 16px;
   border-radius: var(--admin-radius);
   flex-grow: 1;
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -274,6 +275,38 @@
 .crm-export-btn {
   white-space: nowrap;
   flex: 1 1 auto;
+}
+
+/* Every control in the toolbar one height, the system's 44px: the fields
+   (search, the two lists) stay boxes and the buttons stay pills, as fields
+   and buttons are everywhere else. */
+.crm-toolbar-filters .custom-select-trigger {
+  min-height: var(--ctl-h-md);
+  padding-block: 0;
+}
+.crm-toolbar-filters > .ui-chip,
+.crm-toolbar-filters > .crm-export-btn {
+  min-height: var(--ctl-h-md);
+  padding-block: 0;
+  padding-inline: var(--space-4);
+  font-size: var(--text-sm);
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* Below a tablet: the search alone, then the controls two to a line and the
+   export across the width. */
+@media (max-width: 767px) {
+  .crm-toolbar-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .crm-toolbar-filters .custom-select-container {
+    min-width: 0;
+  }
+  .crm-toolbar-filters > .crm-export-btn {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (min-width: 768px) {
@@ -549,14 +582,19 @@
 }
 
 /* ─── Subscriber table ─────────────────────────────────────────────────────
-   Banded rows on the page itself rather than a boxed table: alternate rows
-   carry a soft --bg2 band with rounded ends, no rules between them. The
-   wrapper scrolls sideways once the columns stop fitting, so the page behind
-   it never does. */
+   One card, as the overview's are, with a hairline between rows as on the
+   subscriber's page. The card scrolls sideways once the columns stop
+   fitting, so the page behind it never does. */
 .crm-table-wrap {
   position: relative;
   overflow-x: auto;
   overflow-y: hidden;
+  padding: var(--space-2) var(--space-4);
+  background: var(--admin-card-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--admin-card-border);
+  border-radius: var(--admin-radius-lg);
 }
 
 .crm-table {
@@ -568,18 +606,24 @@
   line-height: var(--leading-snug);
 }
 
+/* The column names, as one blue band across the top. White, not blue: a blue
+   word in the course list is a subscriber's name, and opens their page. */
 .crm-table th {
   padding: var(--space-3) var(--space-4);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--text);
   text-align: start;
   white-space: nowrap;
-  border-bottom: 1px solid var(--border);
+  background: var(--primary-dim);
+  border-bottom: 1px solid var(--border-primary);
 }
 
+.crm-table th:first-child { border-start-start-radius: var(--radius-sm); }
+.crm-table th:last-child { border-start-end-radius: var(--radius-sm); }
+
 .crm-table td {
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   vertical-align: middle;
   color: var(--text);
   white-space: nowrap;
@@ -590,8 +634,8 @@
   transition: background-color var(--dur) var(--ease);
 }
 
-.crm-table tbody tr:nth-child(odd) {
-  background: var(--bg2);
+.crm-table tbody tr + tr td {
+  border-top: 1px solid var(--glass-border);
 }
 
 .crm-table tbody tr:hover {
@@ -621,12 +665,16 @@
   gap: var(--space-3);
 }
 
+/* The name's first letter, drawn as the overview's .ov-avatar. */
 .crm-table-avatar {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-circle);
-  background: var(--primary-dim);
-  color: var(--primary-on-tint);
+  background: var(--glass-2);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -696,6 +744,30 @@
   color: var(--warning-text);
 }
 
+.crm-table-status.is-bad {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+  color: var(--error-text);
+}
+
+.crm-table-status.is-muted {
+  background: var(--glass-2);
+  color: var(--text-muted);
+}
+
+/* A plan in the list is a soft tint of its colour, as every other tag here,
+   not the solid fill the profile's header carries: the dark red read as an
+   error, and the fills drew the eye from the names. */
+.crm-table .crm-tag.plan-1 { --plan-tag: var(--plan-1); }
+.crm-table .crm-tag.plan-2 { --plan-tag: var(--plan-2); }
+.crm-table .crm-tag.plan-3 { --plan-tag: var(--plan-3); }
+.crm-table .crm-tag.plan-1,
+.crm-table .crm-tag.plan-2,
+.crm-table .crm-tag.plan-3 {
+  background: color-mix(in srgb, var(--plan-tag) 22%, transparent);
+  border-color: color-mix(in srgb, var(--plan-tag) 50%, transparent);
+  color: color-mix(in srgb, var(--plan-tag) 30%, white);
+}
+
 .crm-table .crm-table-chevron {
   width: 1%;
   color: var(--text-muted);
@@ -710,8 +782,19 @@
    trainee on top, then one "label: value" line per column, the label taken
    from the cell's data-label. Nothing scrolls sideways. */
 @media (max-width: 640px) {
+  /* Each row is its own card here, so the table's card steps aside. */
   .crm-table-wrap {
     overflow: visible;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .crm-table tbody tr + tr td:not([data-label]) {
+    border-top: 0;
   }
 
   .crm-table {
@@ -780,118 +863,268 @@
 }
 
 /* ─── A day's exercises (WorkoutProgress, on the profile) ──────────────────
-   The exercise, then a column per round. Moved out of inline styles, values
-   unchanged, so the phone rule below can reach them. The superset tint stays
-   inline on the cells because it is decided per row. */
-.crm-wp-scroll {
-  overflow-x: auto;
+   The selected day as a heading, then one card per exercise in the course's
+   order, and one line per round inside each: the round, its weight, its reps.
+   Cards fill the width in as many columns as fit, so a phone gets one and
+   nothing scrolls sideways.
+
+   The heading takes the colour of the day's mark in the calendar beside it:
+   WorkoutProgress sets `--day-accent` from `dayAccent` (TrainingCalendarMonth),
+   and it falls back to the brand blue when the date has no course day. */
+.crm-wp-day-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--day-accent, var(--primary)) 16%, transparent),
+    transparent
+  );
 }
 
-.crm-wp-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+/* First row: icon, weekday, date, then the course day and the exercise count
+   at the far end — one line. It may wrap only if a long weekday name meets a
+   narrow phone, and on a phone the icon steps aside to make that rare. */
+.crm-wp-day-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
 }
 
-.crm-wp-table th {
-  padding: 0 14px 10px;
-  color: var(--text-muted);
-  font-weight: 600;
-  font-size: 0.72rem;
-  border-bottom: 1px solid var(--border-strong);
+.crm-wp-day-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--day-accent, var(--primary)) 20%, transparent);
+  color: var(--day-accent, var(--primary-on-tint));
+  font-size: 20px;
 }
 
-.crm-wp-table th.crm-wp-name {
-  text-align: start;
-  background: var(--bg2);
-}
-
-.crm-wp-table th.crm-wp-set {
-  white-space: nowrap;
-  min-width: 96px;
-}
-
-/* The name column is sticky while the rounds scroll under it. */
-.crm-wp-table .crm-wp-name {
-  border-inline-end: 1px solid var(--border);
-  position: sticky;
-  inset-inline-start: 0;
-}
-
-.crm-wp-table td {
-  padding: 12px 14px;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border);
-}
-
-.crm-wp-table td.crm-wp-name {
+/* The weekday and the date are one pair, set alike — same size, weight and
+   colour — with a hairline between them. */
+.crm-wp-day-name,
+.crm-wp-day-date {
   color: var(--text);
-  font-weight: 600;
-  font-size: 0.86rem;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
 }
 
-.crm-wp-table td.crm-wp-set {
-  text-align: center;
-  vertical-align: middle;
+.crm-wp-day-date {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--glass-border-strong);
+  font-variant-numeric: tabular-nums;
 }
 
-/* On a phone each exercise becomes a card: its name on top, then one line per
-   round — "سيت N" from the cell's data-label, its reps over its weight at the
-   other end. Nothing scrolls sideways. */
+.crm-wp-day-badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* Second row, under a hairline: the muscles the day targets, kept to one
+   row — a day with more than fit scrolls sideways rather than wrapping. */
+.crm-wp-day-muscles {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--glass-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.crm-wp-day-muscles > .crm-wp-tag {
+  flex-shrink: 0;
+}
+
 @media (max-width: 640px) {
-  .crm-wp-scroll {
-    overflow: visible;
-  }
-
-  .crm-wp-table,
-  .crm-wp-table tbody,
-  .crm-wp-table tr,
-  .crm-wp-table td {
-    display: block;
-  }
-
-  .crm-wp-table thead {
+  .crm-wp-day-icon {
     display: none;
   }
 
-  .crm-wp-table tbody tr {
-    margin-bottom: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
+  .crm-wp-day-main,
+  .crm-wp-day-badges {
+    gap: var(--space-2);
   }
 
-  .crm-wp-table td {
-    white-space: normal;
+  .crm-wp-day-name,
+  .crm-wp-day-date {
+    font-size: var(--text-sm);
   }
 
-  .crm-wp-table td.crm-wp-name {
-    position: static;
-    border-inline-end: none;
-    padding: var(--space-3) var(--space-4);
+  .crm-wp-day-date {
+    padding-inline-start: var(--space-2);
   }
 
-  .crm-wp-table td.crm-wp-set {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: var(--space-3);
-    padding: var(--space-2) var(--space-4);
-    text-align: end;
+  .crm-wp-day-badges .crm-wp-tag {
+    padding-inline: var(--space-2);
   }
+}
 
-  .crm-wp-table td.crm-wp-set::before {
-    content: attr(data-label);
-    grid-row: 1 / span 2;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    text-align: start;
-  }
+.crm-wp-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 
-  .crm-wp-table tbody td:last-child {
-    border-bottom: none;
-  }
+.crm-wp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--glass-2);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.crm-wp-tag--day {
+  background: color-mix(in srgb, var(--day-accent, var(--primary)) 18%, transparent);
+  border-color: color-mix(in srgb, var(--day-accent, var(--primary)) 45%, transparent);
+  color: var(--day-accent, var(--primary-on-tint));
+}
+
+.crm-wp-tag svg {
+  font-size: 14px;
+}
+
+.crm-wp-tag--accent {
+  background: var(--primary-soft);
+  border-color: var(--border-primary);
+  color: var(--primary-on-tint);
+}
+
+.crm-wp-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crm-wp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+}
+
+/* An exercise inside a superset frame carries the brand tint, as its row did. */
+.crm-wp-card.is-superset {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-color: var(--border-primary);
+}
+
+.crm-wp-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crm-wp-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-circle);
+  background: var(--primary-soft);
+  color: var(--primary-on-tint);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-wp-ex-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.crm-wp-ex-muscle {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.crm-wp-ex-name {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+.crm-wp-sets {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--glass-border);
+}
+
+.crm-wp-set-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--glass-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-wp-set-row:last-child {
+  border-bottom: none;
+}
+
+.crm-wp-set-label {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.crm-wp-weight {
+  justify-self: end;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.crm-wp-weight small {
+  margin-inline-start: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.crm-wp-reps {
+  min-inline-size: 72px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: end;
 }
 
 /* ─── A month's weigh-ins (WeightLog, on the profile) ──────────────────────
@@ -1857,6 +2090,8 @@ details[open].crm-modal-section > summary .accordion-icon {
   display: inline-block;
   vertical-align: -3px;
   color: var(--primary-on-tint);
+}
+
 /* Lit Glass: the two list tags that used to carry their colours inline —
    "renewal awaiting review" and the plan type. Tokens only. */
 .crm-tag.crm-tag--warning {
@@ -1880,4 +2115,202 @@ details[open].crm-modal-section > summary .accordion-icon {
   backdrop-filter: var(--glass-solid-blur);
   border-color: var(--glass-border-strong);
   border-radius: var(--radius-xl);
+}
+
+/* ─── Subscriber page (/admin/profile/[id]) ────────────────────────────────
+   These sizes stood inline in the page and its sections, where no media query
+   can answer them. The first half is what they were, unchanged; the second is
+   the phone: one frame per section with lines and space inside it, 16px on the
+   section and 12px on what it holds. */
+.sub-head { gap: 24px; padding-bottom: 24px; margin-bottom: 32px; }
+.sub-head-id { gap: 20px; align-items: center; flex: 1 1 auto; }
+.crm-modal-avatar.sub-head-avatar { border-radius: var(--radius-xl); }
+h2.sub-head-name { margin: 0 0 8px; font-size: 1.6rem; }
+.sub-head-meta { margin-bottom: 10px; }
+.sub-head-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.sub-head-acts > a { padding: 10px 20px; font-size: 0.95rem; }
+.ui-card.sub-card { padding: 28px; gap: 24px; }
+.sub-card--end { margin-top: 32px; }
+.sub-month-info { padding: 24px; }
+
+.crm-gallery-scroll.sub-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 20px;
+}
+.sub-photo-img { height: 280px; }
+
+/* ── One way to draw each level of the subscriber page ───────────────────────
+   1. A section: one card, its icon in the same tile, its title in one size,
+      its badge at the end of that line, and a hairline under it.
+   2. A part of a section: a small bare icon and a smaller title; parts are
+      parted from one another by a hairline.
+   3. A fact: its name muted at the start, its value plain at the end, one fact
+      to a line with a hairline between. Colour only says a state.
+   4. Buttons: one height and one type size; side by side on a wide screen,
+      one to a line, the card's width, on a phone. */
+.sub-sec-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--glass-border);
+}
+.sub-sec-head > .ui-icon-tile { font-size: var(--icon-md); }
+.sub-sec-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.sub-sec-head > .ui-badge { flex: none; white-space: nowrap; }
+.sub-sec-head.is-danger .sub-sec-title { color: var(--error-text); }
+/* A month's head opens and closes it, and loses its line while closed. */
+.sub-sec-head.is-toggle { cursor: pointer; user-select: none; }
+.sub-sec-head.is-toggle.is-closed { padding-bottom: 0; border-bottom: 0; }
+.sub-sec-sub { display: block; margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--weight-normal); }
+.sub-sec-chev { flex: none; color: var(--text-muted); font-size: var(--icon-md); transition: transform 0.2s ease; }
+.sub-sec-head.is-toggle:not(.is-closed) .sub-sec-chev { transform: rotate(180deg); }
+
+.sub-part { display: flex; flex-direction: column; gap: var(--space-3); }
+.sub-part + .sub-part { padding-top: var(--space-4); border-top: 1px solid var(--glass-border); }
+.sub-part-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.sub-part-head > .app-icon:first-child { flex: none; color: var(--primary-on-tint); font-size: var(--icon-md); }
+.sub-part-title { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.sub-part-head > .ui-badge { flex: none; white-space: nowrap; }
+.sub-part-desc { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
+details.sub-part > summary { list-style: none; cursor: pointer; }
+details.sub-part > summary::-webkit-details-marker { display: none; }
+details.sub-part > summary .sub-sec-chev { margin-inline-start: auto; }
+details.sub-part[open] > summary .sub-sec-chev { transform: rotate(180deg); }
+
+.sub-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.sub-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3);
+}
+.sub-row + .sub-row { border-top: 1px solid var(--glass-border); }
+.sub-row-label { color: var(--text-muted); font-size: var(--text-sm); }
+.sub-row-val { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); text-align: end; overflow-wrap: anywhere; }
+.sub-row-val.is-good { color: var(--success-text); }
+.sub-row-val.is-bad { color: var(--error-text); }
+.sub-row-val.is-warn { color: var(--warning-text); }
+.sub-note { margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
+
+.sub-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sub-head-acts > a { min-height: var(--ctl-h-md); padding: 0 var(--space-6); font-size: var(--text-sm); }
+
+/* The answers inside a month are facts too: one to a line, as above. */
+.sub-tabs .crm-stats-grid-small { grid-template-columns: minmax(0, 1fr); }
+.sub-tabs .crm-stat-box-small:last-child { border-bottom: 0; }
+.sub-tabs .crm-stat-box-small .label { font-size: var(--text-sm); }
+.sub-tabs .crm-stat-box-small .value { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); text-align: end; }
+/* The weigh-in log carries its own heading for the trainee's dashboard; here
+   the part's heading above it already says it. Its own inline style sets its
+   display, so it is taken out of the flow instead of hidden. */
+.sub-tabs details.sub-month-info h3:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* What the month record held as its own panel is a part of the card now. */
+.sub-tabs .sub-month-info { padding: 0; background: none; border: 0; }
+.sub-tabs .sub-month-info > .crm-modal-section { margin: 0; }
+
+/* What a phone showed first and the desktop now shows too: the page's settings
+   in tabs under the header, and lines and space parting what a card holds.
+   Sizes stay per width; the phone's own answers follow in the block below. */
+.sub-tabs { display: flex; flex-direction: column; gap: var(--space-5); }
+.sub-tab-panel:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-6); }
+
+/* Header: who, then what can be done, in equal columns. */
+.sub-head-id { flex: 1 1 100%; align-items: flex-start; }
+.sub-head-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  width: 100%;
+}
+.sub-card--end { margin-top: 0; }
+
+/* Answers: one line each, the question and what was said to it. */
+.crm-stats-grid-small { gap: 0 var(--space-5); margin-bottom: 0; }
+.crm-stat-box-small {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--glass-border);
+  border-radius: 0;
+  background: none;
+}
+.crm-stat-box-small .label { color: var(--text-muted); }
+
+/* The month's weight log. Its cards take their box from dashboard.css, which
+   the admin never loads, so it is given one here. */
+.sub-month-info .home-stat-card {
+  --wl-head-pad: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass);
+}
+.sub-month-info .home-stat-card--flush { padding: 0; }
+.sub-month-info .home-stat-card--empty { text-align: center; }
+/* One even border all round, so the lit ring is off here. */
+html:root:root:root:root:root .sub-month-info .home-stat-card { --surf-a: 0; }
+/* Right-to-left text runs the axis numbers into the plot, under the first dot. */
+.sub-month-info .recharts-wrapper { direction: ltr; }
+
+@media (max-width: 640px) {
+  /* The tabs share the width evenly. */
+  .sub-btns { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .sub-btns > .ui-btn { width: 100%; }
+  .sub-sec-head { padding-bottom: var(--space-3); }
+  .sub-tabs-bar { align-self: stretch; }
+  /* Five words in a phone's width: the words alone, without their icons. */
+  .sub-tabs-bar > .ui-tab { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); }
+  .sub-tabs-bar > .ui-tab > .app-icon { display: none; }
+  .sub-tab-panel:not([hidden]) { gap: var(--space-5); }
+  .sub-head-id { gap: var(--space-3); }
+  .sub-head-acts { gap: var(--space-2); }
+
+  .sub-head { gap: var(--space-4); padding-bottom: var(--space-5); margin-bottom: var(--space-5); }
+  .crm-modal-avatar.sub-head-avatar { width: 56px; height: 56px; border-radius: var(--radius-lg); }
+  h2.sub-head-name { margin-bottom: var(--space-1); font-size: var(--text-xl); }
+  .sub-head-meta { margin-bottom: var(--space-1); }
+  .sub-head-acts > a { padding: var(--space-3) var(--space-2); font-size: var(--text-sm); }
+  .ui-card.sub-card { padding: var(--space-4); gap: var(--space-4); }
+  .sub-month-info { padding: var(--space-4); }
+
+  .crm-gallery-scroll.sub-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .sub-photos .crm-gallery-item { min-width: 0; }
+  .sub-photo-img { height: 180px; }
+  /* The two-button confirm has to fit the narrower photo it stands over. */
+  .sub-photo-tools { max-width: calc(100% - 20px); }
+  .sub-photo-tools > span { flex-wrap: wrap; }
+  .sub-photo-tools > span > .ui-btn { flex: 1 1 100%; padding-inline: var(--space-2); white-space: normal; }
+
+  /* Readings: rows of one card, a line between each, not a card per reading. */
+  .sub-month-info .ui-table--stack tr {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .sub-month-info .ui-table--stack tr + tr { border-top: 1px solid var(--glass-border); }
+  html:root:root:root:root:root .sub-month-info .ui-table--stack td { align-items: center; border-bottom: 0; }
 }

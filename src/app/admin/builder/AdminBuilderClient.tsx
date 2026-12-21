@@ -400,11 +400,11 @@ export default function AdminBuilderClient({
           </span>
           <span className="bldr-flag">
             <Icon name="calendar_today" style={{ fontSize: 16 }} />
-            <span><b>{totals.days}</b> يوم</span>
+            <span><b>{arabicCount(totals.days, DAY)}</b></span>
           </span>
           <span className="bldr-flag">
             <Icon name="fitness_center" style={{ fontSize: 16 }} />
-            <span><b>{totals.exercises}</b> تمرين</span>
+            <span><b>{arabicCount(totals.exercises, EXERCISE)}</b></span>
           </span>
         </div>
       </div>
@@ -569,14 +569,14 @@ export default function AdminBuilderClient({
                                 <ul className="dplan-items bldr-ex-row">
                                   <li className="dplan-item dplan-item--sets">
                                     <div className="dplan-item-main">
-                                      <strong>عدد الجولات</strong>
+                                      <strong>عدد السيتات</strong>
                                     </div>
                                     <div className="bldr-row-controls">
                                       <div className="bldr-pill">
                                         <div className="bldr-stepper">
-                                          <button type="button" onClick={() => updateSets(currentDay.id, item.id, String(itemSets - 1))} disabled={itemSets <= 1} title="إنقاص جولة" aria-label="إنقاص جولة">−</button>
-                                          <input type="number" min="1" max="10" value={itemSets} onChange={(e) => updateSets(currentDay.id, item.id, e.target.value)} aria-label="عدد الجولات" />
-                                          <button type="button" onClick={() => updateSets(currentDay.id, item.id, String(itemSets + 1))} disabled={itemSets >= 10} title="إضافة جولة" aria-label="إضافة جولة">+</button>
+                                          <button type="button" onClick={() => updateSets(currentDay.id, item.id, String(itemSets - 1))} disabled={itemSets <= 1} title="إنقاص سيت" aria-label="إنقاص سيت">−</button>
+                                          <input type="number" min="1" max="10" value={itemSets} onChange={(e) => updateSets(currentDay.id, item.id, e.target.value)} aria-label="عدد السيتات" />
+                                          <button type="button" onClick={() => updateSets(currentDay.id, item.id, String(itemSets + 1))} disabled={itemSets >= 10} title="إضافة سيت" aria-label="إضافة سيت">+</button>
                                         </div>
                                       </div>
                                     </div>
@@ -584,9 +584,9 @@ export default function AdminBuilderClient({
 
                                   <li className="dplan-item dplan-item--reps" style={{ minWidth: 0 }}>
                                     <div className="dplan-item-main" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "10px" }}>
-                                      <strong>التكرارات لكل جولة</strong>
+                                      <strong>التكرارات لكل سيت</strong>
                                       {itemRepValues.length > 1 && (
-                                        <button type="button" className="bldr-mini-btn" onClick={() => applyRepsToAll(currentDay.id, item.id, itemRepValues[0])} title="نسخ تكرار الجولة الأولى إلى بقية الجولات" style={{ flexShrink: 0 }}>
+                                        <button type="button" className="bldr-mini-btn" onClick={() => applyRepsToAll(currentDay.id, item.id, itemRepValues[0])} title="نسخ تكرار السيت الأول إلى بقية السيتات" style={{ flexShrink: 0 }}>
                                           توحيد الكل
                                         </button>
                                       )}
@@ -596,7 +596,7 @@ export default function AdminBuilderClient({
                                         {itemRepValues.map((rep, rIndex) => (
                                           <label key={rIndex} className="bldr-rep" style={{ width: "100%" }}>
                                             <span>{rIndex + 1}</span>
-                                            <input type="text" value={rep} onChange={(e) => updateRep(currentDay.id, item.id, rIndex, e.target.value)} placeholder="10" aria-label={`تكرار الجولة ${rIndex + 1}`} style={{ width: "100%", minWidth: "0" }} />
+                                            <input type="text" value={rep} onChange={(e) => updateRep(currentDay.id, item.id, rIndex, e.target.value)} placeholder="10" aria-label={`تكرار السيت ${rIndex + 1}`} style={{ width: "100%", minWidth: "0" }} />
                                           </label>
                                         ))}
                                       </div>
@@ -746,7 +746,7 @@ export default function AdminBuilderClient({
                         <ul className="dplan-items bldr-ex-row">
                           <li className="dplan-item dplan-item--sets">
                             <div className="dplan-item-main">
-                              <strong>عدد الجولات</strong>
+                              <strong>عدد السيتات</strong>
                             </div>
                             <div className="bldr-row-controls">
                               <div className="bldr-pill">
@@ -755,8 +755,8 @@ export default function AdminBuilderClient({
                                     type="button"
                                     onClick={() => updateSets(currentDay.id, ex.id, String(sets - 1))}
                                     disabled={sets <= 1}
-                                    title="إنقاص جولة"
-                                    aria-label="إنقاص جولة"
+                                    title="إنقاص سيت"
+                                    aria-label="إنقاص سيت"
                                   >−</button>
                                   <input
                                     type="number"
@@ -764,14 +764,14 @@ export default function AdminBuilderClient({
                                     max="10"
                                     value={sets}
                                     onChange={(e) => updateSets(currentDay.id, ex.id, e.target.value)}
-                                    aria-label="عدد الجولات"
+                                    aria-label="عدد السيتات"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => updateSets(currentDay.id, ex.id, String(sets + 1))}
                                     disabled={sets >= 10}
-                                    title="إضافة جولة"
-                                    aria-label="إضافة جولة"
+                                    title="إضافة سيت"
+                                    aria-label="إضافة سيت"
                                   >+</button>
                                 </div>
                               </div>
@@ -780,13 +780,13 @@ export default function AdminBuilderClient({
 
                           <li className="dplan-item dplan-item--reps" style={{ minWidth: 0 }}>
                             <div className="dplan-item-main" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "10px" }}>
-                              <strong>التكرارات لكل جولة</strong>
+                              <strong>التكرارات لكل سيت</strong>
                               {repValues.length > 1 && (
                                 <button
                                   type="button"
                                   className="bldr-mini-btn"
                                   onClick={() => applyRepsToAll(currentDay.id, ex.id, repValues[0])}
-                                  title="نسخ تكرار الجولة الأولى إلى بقية الجولات"
+                                  title="نسخ تكرار السيت الأول إلى بقية السيتات"
                                   style={{ flexShrink: 0 }}
                                 >
                                   توحيد الكل
@@ -804,7 +804,7 @@ export default function AdminBuilderClient({
                                       value={rep}
                                       onChange={(e) => updateRep(currentDay.id, ex.id, rIndex, e.target.value)}
                                       placeholder="10"
-                                      aria-label={`تكرار الجولة ${rIndex + 1}`}
+                                      aria-label={`تكرار السيت ${rIndex + 1}`}
                                       style={{ width: "100%", minWidth: "0" }}
                                     />
                                   </label>

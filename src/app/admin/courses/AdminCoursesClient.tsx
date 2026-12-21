@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { preconnect } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Course,
   CourseAssignments,
+  Day,
   TraineeOption,
   asDays,
   countDays,
@@ -21,9 +22,12 @@ import { toast } from "react-hot-toast";
 import AppToaster from "@/components/ui/AppToaster";
 import { Icon } from "@/components/Icon";
 import { CustomSelect } from "@/components/CustomSelect";
+import { Overlay } from "@/components/ui/Overlay";
 import { formatTimestamp } from "@/lib/trainingDates";
 import { getEmbedUrl, safeVideoUrl } from "@/lib/videoEmbed";
 import VideoPlayer from "@/components/VideoPlayer";
+import { DayMuscles, ExerciseFacts, ExerciseMuscle, ExerciseVideoButton, RestFact, repsList, restLabel } from "@/components/ExerciseFacts";
+import { dayAccent } from "@/components/dashboard/TrainingCalendarMonth";
 import "../crm.css";
 import "./courses.css";
 import { normalizeArabic, arabicIncludes } from "@/lib/arabicSearch";
@@ -33,19 +37,108 @@ const SORTS: [string, string][] = [
   ["newest", "الأحدث"],
   ["oldest", "الأقدم"],
   ["name", "الاسم"],
+];
+
+/* Which courses the list shows, apart from how it is ordered. */
+const FILTERS: [string, string][] = [
+  ["all", "الكل"],
+  ["assigned", "معيّنة"],
+  ["unassigned", "غير معيّنة"],
   ["pinned", "المثبّتة"],
 ];
+
+/* Duplicating a course appends "(نسخة)", and a copy of a copy stacks them.
+   The card shows the name once with a badge that says how many times over it
+   is a copy, which is what tells two of them apart; the stored name is not
+   touched. */
+const COPY_TAIL = /(?:\s*\(نسخة\))+\s*$/;
+function splitCopy(name: string): { base: string; copies: number } {
+  const base = name.replace(COPY_TAIL, "").trim();
+  if (!base) return { base: name, copies: 0 };
+  return { base, copies: name.match(COPY_TAIL)?.[0].match(/نسخة/g)?.length ?? 0 };
+}
+
+/* A day saved before days carried muscles takes them from its exercises. */
+const musclesOf = (day: Day): string[] =>
+  day.muscles?.length
+    ? day.muscles
+    : [...new Set((day.exercises ?? [])
+        .flatMap((ex) => (isSupersetExercise(ex) ? ex.items ?? [] : [ex]))
+        .map((ex) => ex.target_muscle)
+        .filter((m): m is string => !!m && m !== "عام"))];
+
+/* What can be done to one course, opened from the "⋯" on its card. Only on a
+   phone: a wider screen has room for the actions themselves.
+   Drawn at the end of <body>, since the table's card clips what leaves it, and
+   closed by whatever would leave it hanging away from its row: a press outside,
+   Escape, Tab, or the page moving. */
+function RowMenu({ anchor, label, onClose, children }: {
+  anchor: HTMLElement;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const items = () =>
+    [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+
+  useEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    const row = anchor.getBoundingClientRect();
+    const gap = 8;
+    const below = row.bottom + gap;
+    /* Above the button when the menu would run under the phone's bar. */
+    const fits = below + menu.offsetHeight <= window.innerHeight - 72;
+    menu.style.top = `${fits ? below : Math.max(gap, row.top - gap - menu.offsetHeight)}px`;
+    menu.style.left = `${Math.max(gap, Math.min(row.left, window.innerWidth - menu.offsetWidth - gap))}px`;
+    menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    window.addEventListener("scroll", onClose, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("scroll", onClose, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [anchor, onClose]);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      onClose();
+      anchor.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+  };
+
+  return (
+    <>
+      <div className="co-menu-catcher" onClick={onClose} />
+      <div ref={ref} className="co-menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
+        {children}
+      </div>
+    </>
+  );
+}
 
 export default function AdminCoursesClient({
   initialCourses,
   initialTrainees = [],
   initialAssignments = {},
+  assignedIds = {},
   exerciseVideos = {},
   canEdit = true,
 }: {
   initialCourses: Course[],
   initialTrainees?: TraineeOption[],
   initialAssignments?: CourseAssignments,
+  /** The ids behind those names, in the same order. Empty when the viewer may
+   *  not open a subscriber's page, and the names are then plain text. */
+  assignedIds?: CourseAssignments,
   /** Library videos keyed by exercise id and by name — the fallback for
    *  programmes saved before an exercise carried its own `video_url`. */
   exerciseVideos?: Record<string, string>,
@@ -105,19 +198,62 @@ export default function AdminCoursesClient({
   const assignments = initialAssignments || {};
   const [searchTerm, setSearchTerm] = useState("");
   const [activeFilter, setActiveFilter] = useState("newest");
+  const [usageFilter, setUsageFilter] = useState("all");
+  const [pageSize, setPageSize] = useState("20");
+  const [page, setPage] = useState(1);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [rowMenu, setRowMenu] = useState<{ course: Course; anchor: HTMLElement } | null>(null);
+  const closeRowMenu = useCallback(() => setRowMenu(null), []);
+
+  /* Back to the first page whenever what the list shows changes, as the
+     subscriber list does it. */
+  const listKey = [searchTerm, activeFilter, usageFilter, pageSize].join("\u0000");
+  const [seenListKey, setSeenListKey] = useState(listKey);
+  if (listKey !== seenListKey) {
+    setSeenListKey(listKey);
+    setPage(1);
+  }
 
   /* Derived from the latest props, so it can never go stale. Also self-heals if
      the course is deleted from under the drawer. */
   const selectedCourse = courses.find((c) => c.id === selectedCourseId) ?? null;
 
+  /* The day open in the course window. Kept with the course it was chosen in,
+     so another course always opens on its first day. */
+  const [openDay, setOpenDay] = useState<{ courseId: string; index: number } | null>(null);
+  const activeDay = openDay && openDay.courseId === selectedCourse?.id
+    && openDay.index < asDays(selectedCourse.days_data).length ? openDay.index : 0;
+
   const assignedTo = (courseId: string) => assignments[courseId] ?? [];
+
+  /* A subscriber's name, opening their page. By id: two can share a name. */
+  const traineeName = (courseId: string, index: number) => {
+    const name = assignedTo(courseId)[index];
+    const id = assignedIds[courseId]?.[index];
+    if (!id) return name;
+    return (
+      <Link
+        className="co-trainee"
+        href={`/admin/profile/${id}`}
+        aria-label={`فتح صفحة المشترك ${name}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {name}
+      </Link>
+    );
+  };
 
   /* Folded, so a coach typing "اضخم" finds a course stored as "أضخم" — see
      `normalizeArabic`. Both sides go through it. */
   const query = normalizeArabic(searchTerm);
+  const inUsageFilter = (c: Course, filter: string) =>
+    filter === "assigned" ? assignedTo(c.id).length > 0
+    : filter === "unassigned" ? assignedTo(c.id).length === 0
+    : filter === "pinned" ? !!c.pinned
+    : true;
   const filteredCourses = courses
     .filter((c) => {
-      if (activeFilter === "pinned" && !c.pinned) return false;
+      if (!inUsageFilter(c, usageFilter)) return false;
       const matchesQuery =
         !query ||
         arabicIncludes(c.name, query) ||
@@ -137,6 +273,19 @@ export default function AdminCoursesClient({
       const bu = new Date(b.updated_at ?? b.created_at).getTime();
       return bu - au;
     });
+
+  /* Clamped as well: deleting the last course of the last page leaves `page`
+     pointing one past the end. */
+  const perPage = Number(pageSize);
+  const pageCount = Math.max(1, Math.ceil(filteredCourses.length / perPage));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * perPage;
+  const pagedCourses = filteredCourses.slice(pageStart, pageStart + perPage);
+  /* The pager is under the list, so a new page starts from its first row. */
+  const goToPage = (n: number) => {
+    setPage(n);
+    listRef.current?.scrollIntoView({ block: "start" });
+  };
 
   const handleDeleteCourse = async () => {
     if (!showDeleteConfirm) return;
@@ -237,18 +386,18 @@ export default function AdminCoursesClient({
       <div className="crm-split-layout">
         
         {/* Main List Area */}
-        <div className="crm-main-area co-page">
+        <div className="crm-main-area co-page co-page--courses">
 
           <header className="co-header">
             <div className="co-header-text">
               <h1>مكتبة الكورسات</h1>
-              {/* The strapline and two of the three pills — how many courses are
-                  assigned, and how many were made in the last thirty days — are
-                  gone at the coach's request. The count that stayed is the one
-                  the list itself is about. */}
-              <div className="co-stats">
-                <span className="co-stat"><b>{totalCourses}</b> كورس</span>
-              </div>
+              {/* The one count the list is about: all of them, or how many the
+                  search and filter left. */}
+              <p className="crm-hero-subtitle">
+                {filteredCourses.length === totalCourses
+                  ? `${totalCourses} كورس`
+                  : `${filteredCourses.length} من أصل ${totalCourses} كورس`}
+              </p>
             </div>
 
             <div className="co-header-actions">
@@ -285,19 +434,29 @@ export default function AdminCoursesClient({
               <div className="co-segment" role="group" aria-label="الترتيب">
                 {SORTS.map(([v, label]) => (
                   <button key={v} type="button" onClick={() => setActiveFilter(v)} aria-pressed={activeFilter === v}>
-                    {v === "pinned" && <Icon name="push_pin" style={{ marginInlineEnd: 4, verticalAlign: "-2px" }} />}
                     {label}
                   </button>
                 ))}
               </div>
             </div>
+
+            <div className="co-filters" role="group" aria-label="التصفية">
+              {FILTERS.map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={`ui-chip ${usageFilter === v ? "is-active" : ""}`}
+                  aria-pressed={usageFilter === v}
+                  onClick={() => setUsageFilter(v)}
+                >
+                  {label}
+                  <span className="co-filter-count">{courses.filter((c) => inUsageFilter(c, v)).length}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
-          <p className="co-count">
-            عرض <b>{filteredCourses.length}</b> من {totalCourses} كورس
-          </p>
-
-          <div className="co-grid">
+          <div ref={listRef} className="co-list-area">
             {filteredCourses.length === 0 ? (
               /* A fruitless search is not the same as an empty library. */
               <div className="co-empty">
@@ -305,8 +464,8 @@ export default function AdminCoursesClient({
                 <p>
                   {courses.length === 0
                     ? "لا توجد كورسات بعد — ابدأ بإنشاء كورس جديد"
-                    : activeFilter === "pinned" && !courses.some((c) => c.pinned)
-                      ? "لا توجد كورسات مثبّتة — اضغط علامة الدبوس أعلى أي كورس لتثبيته"
+                    : usageFilter === "pinned" && !courses.some((c) => c.pinned)
+                      ? "لا توجد كورسات مثبّتة — ثبّت أي كورس من خياراته حتى يطلع هنا"
                       : "لا توجد كورسات تطابق البحث أو التصفية الحالية"}
                 </p>
                 {courses.length === 0 ? (
@@ -317,7 +476,7 @@ export default function AdminCoursesClient({
                 ) : (
                   <button
                     className="co-add-btn"
-                    onClick={() => { setSearchTerm(""); if (activeFilter === "pinned") setActiveFilter("newest"); }}
+                    onClick={() => { setSearchTerm(""); setUsageFilter("all"); }}
                   >
                     <Icon name="filter_alt_off" style={{ fontSize: 20 }} />
                     <span>إزالة التصفية</span>
@@ -325,144 +484,190 @@ export default function AdminCoursesClient({
                 )}
               </div>
             ) : (
-              filteredCourses.map((course) => {
-                const daysCount = countDays(course.days_data);
-                const exCount = countExercises(course.days_data);
-                const assigned = assignedTo(course.id);
-                const isSelected = selectedCourseId === course.id;
+              <>
+              <div className="crm-table-wrap">
+                <table className="crm-table co-list">
+                  <thead>
+                    <tr>
+                      <th scope="col">الكورس</th>
+                      <th scope="col">المشترك</th>
+                      <th scope="col">الأيام والتمارين</th>
+                      <th scope="col" className="co-list-date">تاريخ الإنشاء</th>
+                      {canEdit && <th scope="col"><span className="crm-sr-only">الخيارات</span></th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedCourses.map((course) => {
+                      const daysCount = countDays(course.days_data);
+                      const exCount = countExercises(course.days_data);
+                      const assigned = assignedTo(course.id);
+                      const { base, copies } = splitCopy(course.name);
 
-                return (
-                  <article
-                    key={course.id}
-                    className={`co-card ${isSelected ? "selected" : ""}`}
-                    onClick={() => setSelectedCourseId(course.id)}
-                  >
-                    <div className="co-card-head">
-                      <span className="co-card-icon">
-                        <Icon name="fitness_center" />
-                      </span>
-                      <div className="co-card-title">
-                        <h3>{course.name}</h3>
-                        <p>
-                          {course.description?.trim()
-                            ? course.description
-                            : "لا يوجد وصف لهذا الكورس"}
-                        </p>
-                      </div>
-                      {canEdit ? (
-                        <button
-                          className="co-icon-btn"
-                          onClick={(e) => { e.stopPropagation(); handleTogglePin(course); }}
-                          disabled={isActionLoading}
-                          aria-pressed={!!course.pinned}
-                          title={course.pinned ? "إلغاء التثبيت" : "تثبيت في البداية"}
-                          aria-label={`تثبيت ${course.name} في البداية`}
-                          style={course.pinned ? { color: "var(--primary-on-tint)" } : undefined}
-                        >
-                          <Icon name="push_pin" style={course.pinned ? { fill: "currentColor" } : undefined} />
-                        </button>
-                      ) : (
-                        course.pinned && (
-                          <Icon name="push_pin" title="مثبّت" style={{ color: "var(--primary-on-tint)", fill: "currentColor" }} />
-                        )
-                      )}
-                    </div>
+                      /* The whole row opens the course for a mouse. The name is
+                         a real button so the keyboard has a tab stop: its click
+                         bubbles to the row's handler. */
+                      return (
+                        <tr key={course.id} onClick={() => setSelectedCourseId(course.id)}>
+                          <td className="co-list-main">
+                            <span className="co-list-name">
+                              {course.pinned && <Icon name="push_pin" title="مثبّت" />}
+                              <button type="button" className="crm-table-name" title={course.name} aria-label={`عرض تفاصيل ${course.name}`}>
+                                {base}
+                              </button>
+                              {copies > 0 && <span className="ui-badge">{copies > 1 ? `نسخة ×${copies}` : "نسخة"}</span>}
+                            </span>
+                            {course.description?.trim() && <span className="co-list-desc">{course.description}</span>}
+                          </td>
+                          {/* One subscriber by name; more by count, all in the title. */}
+                          <td className="co-list-who" title={assigned.join("، ") || undefined}>
+                            {assigned.length === 0
+                              ? <span className="crm-table-none">غير معيّن</span>
+                              : assigned.length === 1 ? traineeName(course.id, 0) : arabicCount(assigned.length, TRAINEE)}
+                          </td>
+                          <td className="co-list-size">
+                            {daysCount === 0
+                              ? <span className="crm-table-status is-pending">برنامج فارغ</span>
+                              : `${arabicCount(daysCount, DAY)} · ${arabicCount(exCount, EXERCISE)}`}
+                          </td>
+                          <td className="co-list-date">
+                            {formatTimestamp(course.created_at)}
+                            {course.madeBy && <span className="co-list-desc">{course.madeBy}</span>}
+                          </td>
+                          {canEdit && (
+                            <td className="co-list-acts" onClick={(e) => e.stopPropagation()}>
+                              <div>
+                                <Link
+                                  className="co-icon-btn"
+                                  href={`/admin/builder?courseId=${course.id}`}
+                                  title="تعديل"
+                                  aria-label={`تعديل ${course.name}`}
+                                >
+                                  <Icon name="edit" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  className="co-icon-btn"
+                                  title="تعيين لمشترك"
+                                  aria-label={`تعيين ${course.name} لمشترك`}
+                                  onClick={() => setShowAssignModal(course.id)}
+                                >
+                                  <Icon name="person_add" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="co-icon-btn"
+                                  title="نسخ الكورس"
+                                  aria-label={`نسخ ${course.name}`}
+                                  disabled={isActionLoading}
+                                  onClick={() => handleDuplicateCourse(course.id)}
+                                >
+                                  <Icon name="content_copy" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`co-icon-btn ${course.pinned ? "co-act-on" : ""}`}
+                                  title={course.pinned ? "إلغاء التثبيت" : "تثبيت في البداية"}
+                                  aria-label={`تثبيت ${course.name} في البداية`}
+                                  aria-pressed={course.pinned}
+                                  disabled={isActionLoading}
+                                  onClick={() => handleTogglePin(course)}
+                                >
+                                  <Icon name="push_pin" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="co-icon-btn danger co-act-delete"
+                                  title="حذف"
+                                  aria-label={`حذف ${course.name}`}
+                                  onClick={() => setShowDeleteConfirm(course.id)}
+                                >
+                                  <Icon name="delete" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="co-icon-btn co-more"
+                                  aria-haspopup="menu"
+                                  aria-expanded={rowMenu?.course.id === course.id}
+                                  title="خيارات الكورس"
+                                  aria-label={`خيارات ${course.name}`}
+                                  onClick={(e) => setRowMenu({ course, anchor: e.currentTarget })}
+                                >
+                                  <span aria-hidden="true">⋯</span>
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-                    <div className="co-chips">
-                      {daysCount === 0 ? (
-                        <span className="co-chip co-chip--empty">
-                          <Icon name="warning" />
-                          برنامج فارغ
-                        </span>
-                      ) : (
-                        <>
-                          <span className="co-chip co-chip--primary">{arabicCount(daysCount, DAY)}</span>
-                          <span className="co-chip">{arabicCount(exCount, EXERCISE)}</span>
-                        </>
-                      )}
-                      {assigned.length > 0 && (
-                        <span className="co-chip co-chip--assigned" title={assigned.join("، ")}>
-                          <Icon name="person" />
-                          {arabicCount(assigned.length, TRAINEE)}
-                        </span>
-                      )}
-                      {course.madeBy && (
-                        <span className="co-chip co-chip--assigned">
-                          <Icon name="verified_user" />
-                          {course.madeBy}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="co-card-foot">
-                      <span className="co-card-date">
-                        <Icon name="calendar_today" />
-                        {formatTimestamp(course.created_at)}
-                      </span>
-
-                      <div className="co-actions">
-                        {/* The card's own action, as a real control.
-                            Opening a course was an `onClick` on the <article>,
-                            which a keyboard cannot reach — and the article could
-                            not simply be given `role="button"` because these
-                            three controls live inside it, and a button inside a
-                            button is not a thing a screen reader can present.
-                            So the action joins the row where the other three
-                            already are. */}
-                        <button
-                          className="co-icon-btn"
-                          onClick={(e) => { e.stopPropagation(); setSelectedCourseId(course.id); }}
-                          title="عرض التفاصيل"
-                          aria-label={`عرض تفاصيل ${course.name}`}
-                        >
-                          <Icon name="visibility" />
-                        </button>
-                        {canEdit && (
-                        <>
-                        <button
-                          className="co-icon-btn"
-                          onClick={(e) => { e.stopPropagation(); setShowAssignModal(course.id); }}
-                          title="تعيين لمشترك"
-                          aria-label={`تعيين ${course.name} لمشترك`}
-                        >
-                          <Icon name="person_add" />
-                        </button>
-                        <button
-                          className="co-icon-btn"
-                          onClick={(e) => { e.stopPropagation(); handleDuplicateCourse(course.id); }}
-                          disabled={isActionLoading}
-                          title="نسخ الكورس"
-                          aria-label={`إنشاء نسخة من ${course.name}`}
-                        >
-                          <Icon name="content_copy" />
-                        </button>
-                        <Link
-                          className="co-icon-btn"
-                          href={`/admin/builder?courseId=${course.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          title="تعديل"
-                          aria-label={`تعديل ${course.name}`}
-                        >
-                          <Icon name="edit" />
-                        </Link>
-                        <button
-                          className="co-icon-btn danger"
-                          onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(course.id); }}
-                          title="حذف"
-                          aria-label={`حذف ${course.name}`}
-                        >
-                          <Icon name="delete" />
-                        </button>
-                        </>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })
+              <div className="crm-pager">
+                <div className="crm-pager-size">
+                  <CustomSelect
+                    value={pageSize}
+                    onChange={setPageSize}
+                    options={["10", "20", "50", "100"].map((n) => ({ value: n, label: n }))}
+                  />
+                  <span>صف</span>
+                </div>
+                <span className="crm-pager-range">
+                  {pageStart + 1}-{pageStart + pagedCourses.length} من {filteredCourses.length}
+                </span>
+                <button
+                  type="button"
+                  className="crm-pager-btn"
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  aria-label="الصفحة السابقة"
+                  title="الصفحة السابقة"
+                >
+                  <Icon name="chevron_right" />
+                </button>
+                <button
+                  type="button"
+                  className="crm-pager-btn"
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage >= pageCount}
+                  aria-label="الصفحة التالية"
+                  title="الصفحة التالية"
+                >
+                  <Icon name="chevron_left" />
+                </button>
+              </div>
+              </>
             )}
           </div>
         </div>
+
+        {rowMenu && (
+          <Overlay>
+            <RowMenu anchor={rowMenu.anchor} label={`خيارات ${rowMenu.course.name}`} onClose={closeRowMenu}>
+              <Link role="menuitem" className="admin-dropdown-item" href={`/admin/builder?courseId=${rowMenu.course.id}`}>
+                <Icon name="edit" />
+                <span>تعديل</span>
+              </Link>
+              <button type="button" role="menuitem" className="admin-dropdown-item" onClick={() => { closeRowMenu(); setShowAssignModal(rowMenu.course.id); }}>
+                <Icon name="person_add" />
+                <span>تعيين لمشترك</span>
+              </button>
+              <button type="button" role="menuitem" className="admin-dropdown-item" disabled={isActionLoading} onClick={() => { closeRowMenu(); handleDuplicateCourse(rowMenu.course.id); }}>
+                <Icon name="content_copy" />
+                <span>نسخ الكورس</span>
+              </button>
+              <button type="button" role="menuitem" className="admin-dropdown-item" disabled={isActionLoading} onClick={() => { closeRowMenu(); handleTogglePin(rowMenu.course); }}>
+                <Icon name="push_pin" />
+                <span>{rowMenu.course.pinned ? "إلغاء التثبيت" : "تثبيت في البداية"}</span>
+              </button>
+              <button type="button" role="menuitem" className="admin-dropdown-item danger" onClick={() => { closeRowMenu(); setShowDeleteConfirm(rowMenu.course.id); }}>
+                <Icon name="delete" />
+                <span>حذف</span>
+              </button>
+            </RowMenu>
+          </Overlay>
+        )}
 
         {/* Centered Modal for Course Details.
             The widest of the admin dialogs on purpose: this one lays out a
@@ -482,7 +687,7 @@ export default function AdminCoursesClient({
                  the only link to the PDF. A class rather than an inline
                  `display: flex` so `.admin-modal-foot-row` in crm.css can wrap
                  it, which is all it needed. */
-              <div className="admin-modal-foot-row" style={{ direction: "rtl" }}>
+              <div className="admin-modal-foot-row co-details-foot" style={{ direction: "rtl" }}>
                 <a
                   href={`/export-workout?courseId=${selectedCourse.id}`}
                   target="_blank"
@@ -499,8 +704,9 @@ export default function AdminCoursesClient({
                     e.preventDefault();
                     router.push(`/export-workout?courseId=${selectedCourse.id}`);
                   }}
-                  className="crm-btn-secondary"
-                  style={{ padding: "10px 18px", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "6px", textDecoration: "none", cursor: "pointer" }}
+                  className="crm-btn-secondary co-foot-btn"
+                  aria-label="تحميل النظام التدريبي PDF"
+                  title="تحميل النظام التدريبي PDF"
                 >
                   <Icon name="file_download" style={{ fontSize: 18 }} />
                   <span>تحميل النظام التدريبي PDF</span>
@@ -510,24 +716,25 @@ export default function AdminCoursesClient({
                 <button
                   onClick={() => { handleDuplicateCourse(selectedCourse.id); setSelectedCourseId(null); }}
                   disabled={isActionLoading}
-                  className="crm-btn-secondary"
-                  style={{ padding: "10px 18px", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}
+                  className="crm-btn-secondary co-foot-btn"
+                  aria-label="نسخ الكورس"
+                  title="نسخ الكورس"
                 >
                   <Icon name="content_copy" style={{ fontSize: 18 }} />
                   <span>نسخ الكورس</span>
                 </button>
                 <button
                   onClick={() => { setShowAssignModal(selectedCourse.id); setSelectedCourseId(null); }}
-                  className="crm-btn-secondary"
-                  style={{ padding: "10px 18px", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}
+                  className="crm-btn-secondary co-foot-btn"
+                  aria-label="تعيين لمشترك"
+                  title="تعيين لمشترك"
                 >
                   <Icon name="person_add" style={{ fontSize: 18 }} />
                   <span>تعيين لمشترك</span>
                 </button>
                 <Link
                   href={`/admin/builder?courseId=${selectedCourse.id}`}
-                  className="crm-btn-primary"
-                  style={{ padding: "10px 18px", fontSize: "0.9rem", textDecoration: "none", display: "flex", alignItems: "center", gap: "6px" }}
+                  className="crm-btn-primary co-foot-btn co-foot-btn--main"
                 >
                   <Icon name="edit" style={{ fontSize: 18 }} />
                   <span>تعديل البرنامج</span>
@@ -537,66 +744,84 @@ export default function AdminCoursesClient({
               </div>
             }
           >
-            <div style={{ padding: "24px 28px", direction: "rtl", textAlign: "start" }}>
-              <div style={{ marginBottom: 24, paddingBottom: 20, borderBottom: "1px solid color-mix(in srgb, var(--admin-on-surface) 6%, transparent)" }}>
-                {selectedCourse.description && (
-                  <p style={{ margin: "0 0 12px 0", color: "var(--admin-on-surface)", fontSize: "0.95rem", lineHeight: 1.7 }}>
-                    {selectedCourse.description}
-                  </p>
-                )}
-                <p style={{ margin: "0 0 14px 0", color: "var(--admin-outline)", fontSize: "0.9rem" }}>
-                  تم الإنشاء في: {formatTimestamp(selectedCourse.created_at)}
-                </p>
-
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-                  <span className="crm-tag primary-tag">{arabicCount(countDays(selectedCourse.days_data), DAY)}</span>
-                  <span className="crm-tag">{arabicCount(countExercises(selectedCourse.days_data), EXERCISE)}</span>
-                </div>
-
+            <div className="co-details">
+              <dl className="co-facts">
                 {/* Who is on this course. Previously invisible anywhere in the UI. */}
-                {assignedTo(selectedCourse.id).length > 0 ? (
-                  <div style={{ fontSize: "0.9rem", color: "var(--admin-on-surface)", display: "flex", gap: 8, alignItems: "flex-start" }}>
-                    <Icon name="group" style={{ fontSize: 18, color: "var(--primary)" }} />
-                    <span>
-                      <strong>{arabicCount(assignedTo(selectedCourse.id).length, TRAINEE)}:</strong>{" "}
-                      {assignedTo(selectedCourse.id).join("، ")}
-                    </span>
+                <div>
+                  <dt>{assignedTo(selectedCourse.id).length > 1 ? "المشتركون" : "المشترك"}</dt>
+                  {assignedTo(selectedCourse.id).length > 0 ? (
+                    <dd>
+                      {assignedTo(selectedCourse.id).map((name, i) => (
+                        <span key={`${name}-${i}`}>{i > 0 && "، "}{traineeName(selectedCourse.id, i)}</span>
+                      ))}
+                    </dd>
+                  ) : (
+                    <dd className="is-none">غير معيّن</dd>
+                  )}
+                </div>
+                {selectedCourse.description?.trim() && (
+                  <div>
+                    <dt>الوصف</dt>
+                    <dd>{selectedCourse.description}</dd>
                   </div>
-                ) : (
-                  <p style={{ margin: "0 0 0 0", color: "var(--admin-outline)", fontSize: "0.85rem" }}>
-                    غير معيَّن لأي مشترك حالياً.
-                  </p>
                 )}
-              </div>
+                <div>
+                  <dt>عدد الأيام والتمارين</dt>
+                  <dd>
+                    {arabicCount(countDays(selectedCourse.days_data), DAY)} · {arabicCount(countExercises(selectedCourse.days_data), EXERCISE)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>تاريخ الإنشاء</dt>
+                  <dd>{formatTimestamp(selectedCourse.created_at)}</dd>
+                </div>
+              </dl>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+              <div className="co-days">
                 {asDays(selectedCourse.days_data).length === 0 ? (
                   <div className="crm-empty-state" style={{ padding: "32px 16px" }}>
                     <Icon name="inventory_2" />
                     <p style={{ margin: 0, fontSize: "0.95rem" }}>لا توجد أيام تدريبية مضافة لهذا الكورس.</p>
                   </div>
                 ) : (
-                  asDays(selectedCourse.days_data).map((day, dIndex) => (
-                    <div 
-                      key={day.id || dIndex} 
-                      className="crm-modal-section co-day-panel"
-                      style={{ padding: "18px 20px" }}
+                  <>
+                  <div className="ui-segment co-day-tabs" role="tablist" aria-label="أيام الكورس">
+                    {asDays(selectedCourse.days_data).map((day, dIndex) => (
+                      <button
+                        key={day.id || dIndex}
+                        type="button"
+                        role="tab"
+                        id={`co-day-tab-${dIndex}`}
+                        aria-controls={`co-day-panel-${dIndex}`}
+                        aria-selected={activeDay === dIndex}
+                        className="ui-tab"
+                        onClick={() => setOpenDay({ courseId: selectedCourse.id, index: dIndex })}
+                      >
+                        اليوم {dIndex + 1}
+                      </button>
+                    ))}
+                  </div>
+                  {asDays(selectedCourse.days_data).map((day, dIndex) => (
+                    <div
+                      key={day.id || dIndex}
+                      role="tabpanel"
+                      id={`co-day-panel-${dIndex}`}
+                      aria-labelledby={`co-day-tab-${dIndex}`}
+                      hidden={activeDay !== dIndex}
+                      className="co-day"
                     >
-                      <h4 className="crm-modal-section-title" style={{ display: "flex", alignItems: "center", gap: "8px", margin: "0 0 14px 0", fontSize: "1.05rem", color: "var(--admin-on-surface)", fontWeight: 700 }}>
-                        <Icon name="calendar_today" style={{ color: "var(--primary)" }} />
-                        <span>اليوم التدريبي {dIndex + 1}</span>
-                      </h4>
 
-                      {/* The muscles the coach marked this day for, if any. */}
-                      {(day.muscles?.length ?? 0) > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "-4px 0 14px" }}>
-                          {day.muscles!.map((m) => (
-                            <span key={m} className="crm-tag primary-tag" style={{ padding: "2px 12px", fontSize: "0.75rem" }}>
-                              {m}
-                            </span>
-                          ))}
+                      {/* The day's head, as the subscriber's page draws it. */}
+                      <div className="crm-wp-day-head" style={{ "--day-accent": dayAccent(dIndex + 1) } as CSSProperties}>
+                        <div className="crm-wp-day-main">
+                          <span className="crm-wp-day-icon"><Icon name="calendar_month" /></span>
+                          <span className="crm-wp-day-name">اليوم {dIndex + 1}</span>
+                          <div className="crm-wp-day-badges">
+                            <span className="crm-wp-tag">{arabicCount(day.exercises?.length ?? 0, EXERCISE)}</span>
+                          </div>
                         </div>
-                      )}
+                        <DayMuscles muscles={musclesOf(day)} />
+                      </div>
 
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                         {!day.exercises || day.exercises.length === 0 ? (
@@ -604,15 +829,15 @@ export default function AdminCoursesClient({
                             لا توجد تمارين مضافة في هذا اليوم.
                           </div>
                         ) : (
-                          <div className="co-minimal-table-wrapper">
+                          <div className="co-day-table">
                             <table className="co-minimal-table">
                               <thead>
                                 <tr>
                                   <th style={{ textAlign: "start" }}>التمرين</th>
-                                  <th style={{ textAlign: "center", width: "70px", paddingInline: "6px" }}>الجولات</th>
+                                  <th className="co-c-sets">السيتات</th>
                                   <th style={{ textAlign: "start" }}>التكرارات</th>
-                                  <th style={{ textAlign: "center", width: "140px" }}>وقت الراحة</th>
-                                  <th style={{ textAlign: "center", width: "90px" }}>الفيديو</th>
+                                  <th className="co-c-rest">وقت الراحة</th>
+                                  <th className="co-c-video">الفيديو</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -622,59 +847,53 @@ export default function AdminCoursesClient({
                                   if (isSupersetExercise(ex)) {
                                     const items = ex.items ?? [];
                                     return [
-                                      <tr key={ex.id || exIndex}>
-                                        <td colSpan={5} style={{ textAlign: "start" }}>
+                                      <tr key={ex.id || exIndex} className="co-row-superset">
+                                        <td colSpan={5} className="co-c-full">
                                           <div className="co-exercise-title">
                                             <span className="co-exercise-num">{exIndex + 1}.</span>
                                             <span>سوبر سيت</span>
                                           </div>
+                                          {/* On a phone the rows stack, so the rest its
+                                              exercises share is said once, up here. */}
+                                          <span className="co-superset-rest"><RestFact rest={restLabel(ex)} /></span>
                                         </td>
                                       </tr>,
                                       ...items.map((item, itemIndex) => {
                                         const url = videoFor(item);
                                         return (
                                           <tr key={item.id || `${exIndex}-${itemIndex}`}>
-                                            <td style={{ textAlign: "start" }}>
+                                            <td className="co-c-name">
                                               <div className="co-exercise-cell">
                                                 <div className="co-exercise-title">
                                                   <span className="co-exercise-num">{exIndex + 1}.{itemIndex + 1}</span>
                                                   <span>{item.name_ar || "تمرين غير مسمى"}</span>
                                                 </div>
                                                 {item.target_muscle && (
-                                                  <span className="crm-tag primary-tag" style={{ padding: "2px 8px", fontSize: "0.7rem", fontWeight: 500 }}>
-                                                    {item.target_muscle}
-                                                  </span>
+                                                  <ExerciseMuscle>{item.target_muscle}</ExerciseMuscle>
                                                 )}
                                               </div>
                                             </td>
-                                            <td style={{ textAlign: "center", paddingInline: "6px" }}>
-                                              <span className="co-sets-badge">{item.sets || "—"}</span>
+                                            <td className="co-c-facts"><ExerciseFacts sets={item.sets} reps={item.reps} /></td>
+                                            <td className="co-c-sets">
+                                              <span className="co-val co-val--sets">{item.sets || "—"}</span>
                                             </td>
-                                            <td style={{ textAlign: "start" }}>
+                                            <td className="co-c-reps">
                                               <div className="co-reps-container">
-                                                {(Array.isArray(item.reps) ? item.reps : [String(item.reps || "10")]).map((rep, rIdx) => (
-                                                  <span key={rIdx} className="co-rep-chip" title={`الجولة ${rIdx + 1}: ${rep} تكرار`}>
+                                                {repsList(item.reps).map((rep, rIdx) => (
+                                                  <span key={rIdx} className="co-val co-val--reps" title={`السيت ${rIdx + 1}: ${rep} تكرار`}>
                                                     {rep}
                                                   </span>
                                                 ))}
                                               </div>
                                             </td>
                                             {itemIndex === 0 && (
-                                              <td rowSpan={items.length} style={{ textAlign: "center", fontSize: "0.82rem", color: "var(--primary)", fontWeight: 600 }}>
-                                                {ex.rest_time || "من 60 ثانية إلى 90 ثانية"}
+                                              <td rowSpan={items.length} className="co-c-rest co-c-rest--shared">
+                                                <span className="co-val co-val--rest">{restLabel(ex)}</span>
                                               </td>
                                             )}
-                                            <td style={{ textAlign: "center" }}>
+                                            <td className="co-c-video">
                                               {url ? (
-                                                <button
-                                                  type="button"
-                                                  className="co-video-btn"
-                                                  onClick={() => setVideoUrl(url)}
-                                                  title="مشاهدة الفيديو"
-                                                  aria-label={`مشاهدة فيديو ${item.name_ar || "التمرين"}`}
-                                                >
-                                                  <Icon name="play_circle" />
-                                                </button>
+                                                <ExerciseVideoButton name={item.name_ar} onClick={() => setVideoUrl(url)} />
                                               ) : (
                                                 <span className="co-video-empty" aria-label="لا يوجد فيديو">—</span>
                                               )}
@@ -698,7 +917,7 @@ export default function AdminCoursesClient({
                                       .filter(Boolean);
                                     return (
                                       <tr key={ex.id || exIndex}>
-                                        <td style={{ textAlign: "start" }}>
+                                        <td className="co-c-name">
                                           <div className="co-exercise-cell">
                                             <div className="co-exercise-title">
                                               <span className="co-exercise-num">{exIndex + 1}.</span>
@@ -706,7 +925,7 @@ export default function AdminCoursesClient({
                                             </div>
                                           </div>
                                         </td>
-                                        <td colSpan={4} style={{ textAlign: "start" }}>
+                                        <td colSpan={4} className="co-c-full">
                                           {cols.length > 0 ? (
                                             <div className="co-custom-cols">
                                               {cols.map((c, cIdx) => (
@@ -721,59 +940,48 @@ export default function AdminCoursesClient({
                                     );
                                   }
 
-                                  const repItems = Array.isArray(ex.reps)
-                                    ? ex.reps
-                                    : (typeof (ex.reps as unknown) === "string" ? String(ex.reps).split(/\s*[-–,،]\s*/).filter(Boolean) : [String(ex.reps || "10")]);
+                                  const repItems = repsList(ex.reps);
 
                                   return (
                                     <tr key={ex.id || exIndex}>
-                                      <td style={{ textAlign: "start" }}>
+                                      <td className="co-c-name">
                                         <div className="co-exercise-cell">
                                           <div className="co-exercise-title">
                                             <span className="co-exercise-num">{exIndex + 1}.</span>
                                             <span>{ex.name_ar || "تمرين غير مسمى"}</span>
                                           </div>
                                           {ex.target_muscle && (
-                                            <span className="crm-tag primary-tag" style={{ padding: "2px 8px", fontSize: "0.7rem", fontWeight: 500 }}>
-                                              {ex.target_muscle}
-                                            </span>
+                                            <ExerciseMuscle>{ex.target_muscle}</ExerciseMuscle>
                                           )}
                                         </div>
                                       </td>
-                                      <td style={{ textAlign: "center", paddingInline: "6px" }}>
-                                        <span className="co-sets-badge">
+                                      <td className="co-c-facts"><ExerciseFacts sets={ex.sets} reps={ex.reps} rest={restLabel(ex)} /></td>
+                                      <td className="co-c-sets">
+                                        <span className="co-val co-val--sets">
                                           {ex.sets || "—"}
                                         </span>
                                       </td>
-                                      <td style={{ textAlign: "start" }}>
+                                      <td className="co-c-reps">
                                         <div className="co-reps-container">
                                           {repItems.map((rep, rIdx) => (
                                             <span
                                               key={rIdx}
-                                              className="co-rep-chip"
-                                              title={`الجولة ${rIdx + 1}: ${rep} تكرار`}
+                                              className="co-val co-val--reps"
+                                              title={`السيت ${rIdx + 1}: ${rep} تكرار`}
                                             >
                                               {rep}
                                             </span>
                                           ))}
                                         </div>
                                       </td>
-                                      <td style={{ textAlign: "center", fontSize: "0.82rem", color: "var(--primary)", fontWeight: 600 }}>
-                                        {ex.rest_time || "من 60 ثانية إلى 90 ثانية"}
+                                      <td className="co-c-rest">
+                                        <span className="co-val co-val--rest">{restLabel(ex)}</span>
                                       </td>
-                                      <td style={{ textAlign: "center" }}>
+                                      <td className="co-c-video">
                                         {(() => {
                                           const url = videoFor(ex);
                                           return url ? (
-                                            <button
-                                              type="button"
-                                              className="co-video-btn"
-                                              onClick={() => setVideoUrl(url)}
-                                              title="مشاهدة الفيديو"
-                                              aria-label={`مشاهدة فيديو ${ex.name_ar || "التمرين"}`}
-                                            >
-                                              <Icon name="play_circle" />
-                                            </button>
+                                            <ExerciseVideoButton name={ex.name_ar} onClick={() => setVideoUrl(url)} />
                                           ) : (
                                             <span className="co-video-empty" aria-label="لا يوجد فيديو">—</span>
                                           );
@@ -788,7 +996,8 @@ export default function AdminCoursesClient({
                         )}
                       </div>
                     </div>
-                  ))
+                  ))}
+                  </>
                 )}
               </div>
             </div>

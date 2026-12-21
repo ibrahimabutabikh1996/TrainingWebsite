@@ -6,6 +6,7 @@ import AppToaster from "@/components/ui/AppToaster";
 import AccountManager from "@/components/admin/AccountManager";
 import PendingRenewalCard from "@/components/admin/PendingRenewalCard";
 import DeleteSubscriberZone from "@/components/admin/DeleteSubscriberZone";
+import ProfileTabs from "@/components/admin/ProfileTabs";
 import AdminSubscriptionTimeline from "@/components/admin/AdminSubscriptionTimeline";
 import { PLAN_COLOUR_SLOT } from "@/lib/formLabels";
 import { planNameFrom, resolvePlanDisplayNames } from "@/lib/planNames";
@@ -17,7 +18,13 @@ import { Icon } from "@/components/Icon";
 import LiveRefresh from "@/components/LiveRefresh";
 import { formatTimestamp } from "@/lib/trainingDates";
 
-export default async function ProfileDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProfileDetailsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   /* The fullest view of one trainee there is — intake answers, health notes,
      measurements, photos, and the controls that delete them. The proxy covers
      /admin/*, but that is a list of paths and this is the page that would hurt
@@ -25,6 +32,8 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
   const session = await requireAdminPage("subscribers.view");
 
   const { id } = await params;
+  /* The tab the page was left on, kept in the address by ProfileTabs. */
+  const { tab } = await searchParams;
 
   /* The id is a path segment, so it is whatever was typed. The column is uuid,
      and handing Postgres anything else raises P2007 — which on a page is an
@@ -115,16 +124,16 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
       <div className="crm-main-area">
         
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '24px', borderBottom: '1px solid color-mix(in srgb, var(--border) 60%, transparent)', paddingBottom: '24px', marginBottom: '32px' }}>
-          <div style={{ display: 'flex', gap: '20px', alignItems: 'center', flex: '1 1 auto', minWidth: 0 }}>
-            <div className="crm-modal-avatar" style={{ width: '72px', height: '72px', fontSize: '2rem', flexShrink: 0, borderRadius: 'var(--radius-xl)' }}>
+        <div className="sub-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid color-mix(in srgb, var(--border) 60%, transparent)' }}>
+          <div className="sub-head-id" style={{ display: 'flex', minWidth: 0 }}>
+            <div className="crm-modal-avatar sub-head-avatar" style={{ fontSize: '2rem', flexShrink: 0 }}>
               <Icon name="user_male" style={{ fontSize: 44 }} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: '1.6rem', margin: '0 0 8px 0', color: 'var(--text)', lineHeight: 1.3, fontWeight: 700 }}>
+              <h2 className="sub-head-name" style={{ color: 'var(--text)', lineHeight: 1.3, fontWeight: 700 }}>
                 {data.fullname || profile.username}
               </h2>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              <div className="sub-head-meta" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '0.95rem' }}>
                   تاريخ التسجيل: <strong style={{ color: 'var(--text-secondary)' }}>{formatTimestamp(profile.created_at)}</strong>
                 </p>
@@ -152,14 +161,14 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
             </div>
           </div>
           
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="sub-head-acts">
             {data.plan_type !== 'diet' && Array.isArray(data.workouts) && data.workouts.length > 0 && courseIsViewers && (
               <a
                 href={`/export-workout?profileId=${profile.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="crm-btn-secondary"
-                style={{ padding: '10px 20px', fontSize: '0.95rem', textDecoration: 'none' }}
+                style={{ textDecoration: 'none' }}
               >
                 <Icon name="file_download" style={{ fontSize: '20px' }} />
                 <span>تحميل النظام التدريبي PDF</span>
@@ -170,7 +179,7 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
               <Link
                 href={`/admin/builder?traineeId=${profile.id}`}
                 className="crm-btn-primary"
-                style={{ padding: '10px 20px', fontSize: '0.95rem', textDecoration: 'none' }}
+                style={{ textDecoration: 'none' }}
               >
                 <Icon name="edit_document" style={{ fontSize: '20px' }} />
                 <span>تصميم كورس</span>
@@ -181,7 +190,7 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
               <Link
                 href={`/admin/diet/plan?traineeId=${profile.id}`}
                 className="crm-btn-primary"
-                style={{ padding: '10px 20px', fontSize: '0.95rem', textDecoration: 'none' }}
+                style={{ textDecoration: 'none' }}
               >
                 <Icon name="restaurant_menu" style={{ fontSize: '20px' }} />
                 <span>تصميم نظام غذائي</span>
@@ -190,41 +199,117 @@ export default async function ProfileDetailsPage({ params }: { params: Promise<{
           </div>
         </div>
 
-        {/* Details Grid */}
-        <div className="crm-modal-grid-new" style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-          
-          {/* First in the column, above the account card, because it is the one
-              thing on this page that is waiting on a decision. It renders
-              nothing at all when no request is open. */}
-          <PendingRenewalCard
-            profileId={profile.id}
-            data={data}
-            planNames={planNames}
-            canDecide={sessionCan(session, "subscribers.renew")}
-          />
-
-          <AccountManager
-            profileId={profile.id}
-            existingAccount={existingAccount}
-            canManageAccount={sessionCan(session, "subscribers.accounts")}
-            canSuspend={sessionCan(session, "subscribers.suspend")}
-          />
-
-          {/* The monthly record, the logged weights and the weigh-in chart used
-              to stand here as three more sections down the page, each showing
-              the whole subscription at once. They live inside the timeline now —
-              one copy per month, narrowed to that month's dates — so a month is
-              read on its own instead of against a running total. */}
-          <AdminSubscriptionTimeline
-            profileId={profile.id}
-            planNames={planNames}
-            canEdit={sessionCan(session, "subscribers.edit")}
-            madeBy={session.isAdmin ? undefined : session.userId}
-          />
-
-          {sessionCan(session, "subscribers.delete") && <DeleteSubscriberZone profileId={profile.id} />}
-
-        </div>
+        {/* The page's settings in groups, one tab each, under the header: the
+            subscription (validity, activations, a renewal waiting on a
+            decision), the record of months with their courses, diets, answers,
+            workouts and weigh-ins, and the account (sign-in details, then
+            clearing the record or deleting the subscriber). */}
+        <ProfileTabs
+          initialTab={typeof tab === "string" ? tab : undefined}
+          tabs={[
+            {
+              id: "subscription",
+              label: "الاشتراك",
+              icon: "event_available",
+              content: (
+                <>
+                  {/* First, because it is the one thing on this page that is
+                      waiting on a decision. It renders nothing at all when no
+                      request is open. */}
+                  <PendingRenewalCard
+                    profileId={profile.id}
+                    data={data}
+                    planNames={planNames}
+                    canDecide={sessionCan(session, "subscribers.renew")}
+                  />
+                  <AccountManager
+                    view="subscription"
+                    profileId={profile.id}
+                    existingAccount={existingAccount}
+                    canManageAccount={sessionCan(session, "subscribers.accounts")}
+                    canSuspend={sessionCan(session, "subscribers.suspend")}
+                  />
+                </>
+              ),
+            },
+            /* The month in progress: its course and diet, then what the
+               trainee has done in it. The same loader serves all three of these
+               tabs and reads the database once — see AdminSubscriptionTimeline. */
+            {
+              id: "programs",
+              label: "البرامج",
+              icon: "fitness_center",
+              content: (
+                <AdminSubscriptionTimeline
+                  view="programs"
+                  profileId={profile.id}
+                  planNames={planNames}
+                  canEdit={sessionCan(session, "subscribers.edit")}
+                  madeBy={session.isAdmin ? undefined : session.userId}
+                />
+              ),
+            },
+            {
+              id: "progress",
+              label: "المتابعة",
+              icon: "monitoring",
+              content: (
+                <AdminSubscriptionTimeline
+                  view="progress"
+                  profileId={profile.id}
+                  planNames={planNames}
+                  canEdit={sessionCan(session, "subscribers.edit")}
+                  madeBy={session.isAdmin ? undefined : session.userId}
+                />
+              ),
+            },
+            {
+              id: "history",
+              label: "السجل",
+              icon: "history",
+              content: (
+                /* The months already over, each read on its own: its course,
+                   diet, answers, weights and weigh-ins narrowed to its dates. */
+                <AdminSubscriptionTimeline
+                  view="history"
+                  profileId={profile.id}
+                  planNames={planNames}
+                  canEdit={sessionCan(session, "subscribers.edit")}
+                  madeBy={session.isAdmin ? undefined : session.userId}
+                />
+              ),
+            },
+            {
+              id: "account",
+              label: "الحساب",
+              icon: "account_box",
+              content: (
+                <>
+                  <AccountManager
+                    view="login"
+                    profileId={profile.id}
+                    existingAccount={existingAccount}
+                    canManageAccount={sessionCan(session, "subscribers.accounts")}
+                    canSuspend={sessionCan(session, "subscribers.suspend")}
+                  />
+                  {/* The history line answers to editing, the subscriber line to
+                      deleting — it shows when either is held. */}
+                  {(sessionCan(session, "subscribers.delete") || sessionCan(session, "subscribers.edit")) && (
+                    <DeleteSubscriberZone
+                      profileId={profile.id}
+                      canDeleteSubscriber={sessionCan(session, "subscribers.delete")}
+                      canEditHistory={sessionCan(session, "subscribers.edit")}
+                      historyDeleted={
+                        (Array.isArray(data.deleted_months) && data.deleted_months.length > 0) ||
+                        Boolean(data.delete_all_history)
+                      }
+                    />
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
     </div>
   );

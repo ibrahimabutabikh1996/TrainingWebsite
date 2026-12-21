@@ -53,6 +53,7 @@ function MetricCard({
       style={{
         gridColumn: fullWidth ? "1 / -1" : "auto",
         padding: "18px 20px",
+        borderRadius: "var(--radius-md)",
         display: "flex",
         flexDirection: "column",
         gap: "10px",
@@ -156,7 +157,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
           padding: "32px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "28px", borderBottom: "1px solid var(--border)", paddingBottom: "20px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "28px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "20px", flexWrap: "wrap" }}>
           <div className="ui-icon-tile ui-icon-tile--lg ui-icon-tile--lit">
             <Icon name="verified" />
           </div>
@@ -198,7 +199,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 2. Basic Personal Information */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="person_search" />
           </div>
@@ -219,7 +220,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 3. Physical Metrics & Measurements */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="activity" />
           </div>
@@ -252,7 +253,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 4. Nutrition & Lifestyle */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="restaurant" />
           </div>
@@ -263,8 +264,8 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
           {/* Preferred Meal Times - Workdays */}
-          <div className="ui-card" style={{ gridColumn: "1 / -1", padding: "22px", display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border)", paddingBottom: "14px" }}>
+          <div style={{ gridColumn: "1 / -1", padding: "var(--space-2) 0 var(--space-4)", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "14px" }}>
               <Icon name="schedule" style={{ color: "var(--primary)", fontSize: "24px" }} />
               <span style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text)" }}>أوقات الوجبات المفضلة (أيام العمل والدوام)</span>
             </div>
@@ -285,8 +286,8 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
           </div>
 
           {/* Preferred Meal Times - Holidays */}
-          <div className="ui-card" style={{ gridColumn: "1 / -1", padding: "22px", display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border)", paddingBottom: "14px" }}>
+          <div style={{ gridColumn: "1 / -1", padding: "var(--space-2) 0 var(--space-4)", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "14px" }}>
               <Icon name="event_available" style={{ color: "var(--primary)", fontSize: "24px" }} />
               <span style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text)" }}>أوقات الوجبات المفضلة (أيام العطل والإجازات)</span>
             </div>
@@ -324,7 +325,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 5. Training Background & Commitment */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "24px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="fitness_center" />
           </div>
@@ -356,7 +357,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 6. Attached Documents & Medical Reports */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "20px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "20px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="medical_services" />
           </div>
@@ -402,7 +403,7 @@ export function TraineeProfileDetails({ profile }: TraineeProfileDetailsProps) {
 
       {/* 7. Body Transformation Photos Gallery */}
       <section className="dashboard-card" style={{ padding: "28px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "20px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "20px", borderBottom: "1px solid var(--glass-border)", paddingBottom: "16px" }}>
           <div className="ui-icon-tile">
             <Icon name="photo_library" />
           </div>
