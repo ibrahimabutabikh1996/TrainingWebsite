@@ -182,6 +182,7 @@ export async function POST(request: Request) {
       userId: account.id,
       username: account.username,
       isAdmin: session.isAdmin,
+      isStaff: session.isStaff,
     });
   } catch (error: unknown) {
     console.error("Login API Error:", error);

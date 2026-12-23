@@ -6,15 +6,15 @@ import { SITE_URL } from "@/lib/siteUrl";
 
 /* Signing Claude in to the site.
  *
- * The coach adds MCP_URL to Claude. Claude sends them to /connect-claude, they
+ * The coach, or a staff member, adds MCP_URL to Claude. Claude sends them to /connect-claude, they
  * approve, and Claude is handed a one-time code that it exchanges at
  * /api/mcp/token. Two rules decide who gets in, and both live in this folder's
  * callers rather than in anything Claude sends:
  *
  *   only Claude     the code is only ever sent to CLAUDE_CALLBACKS, so another
  *                   assistant that starts the same flow never receives one
- *   only the coach  approval needs an admin session, and the account is checked
- *                   again on every request
+ *   only the panel  approval needs an admin or staff session, and the account is
+ *                   checked again on every request
  */
 
 export const MCP_URL = `${SITE_URL}/api/mcp`;
@@ -164,7 +164,8 @@ export async function refreshTokens(refreshToken: string): Promise<TokenPair | n
 }
 
 /**
- * The coach this access token acts for, or null.
+ * The coach or staff member this access token acts for, or null. What a staff
+ * member may do is not read here: the guards look it up on every request.
  *
  * `issuedAt` is when the connection was approved, so the guards refuse it after
  * a password change exactly as they refuse an old browser session.
@@ -178,9 +179,11 @@ export async function sessionFromAccessToken(token: string): Promise<Session | n
 
   const account = await prisma.accounts.findUnique({
     where: { id: row.account_id },
-    select: { id: true, username: true },
+    select: { id: true, username: true, staff_accounts: { select: { account_id: true } } },
   });
-  if (!account || !isAdminUsername(account.username)) return null;
+  if (!account) return null;
+  const isAdmin = isAdminUsername(account.username);
+  if (!isAdmin && !account.staff_accounts) return null;
 
   await prisma.mcp_connections.updateMany({
     where: { id: row.id },
@@ -190,8 +193,8 @@ export async function sessionFromAccessToken(token: string): Promise<Session | n
   return {
     userId: account.id,
     username: account.username,
-    isAdmin: true,
-    isStaff: false,
+    isAdmin,
+    isStaff: !isAdmin,
     issuedAt: Math.floor(row.created_at.getTime() / 1000),
     expiresAt: Math.floor(row.access_expires_at.getTime() / 1000),
   };

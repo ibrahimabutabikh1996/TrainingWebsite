@@ -6,15 +6,15 @@ import { requireAdminAction } from "@/lib/authGuard";
 import { approve, readAuthorizeRequest } from "@/lib/mcp/oauth";
 import { isMissingTable } from "@/lib/store/catalog";
 
-/* `requireAdminAction()` with no permission named: the coach only. */
+/* "any": the coach, or a staff member linking a Claude of their own. */
 
-const DENIED = { success: false as const, error: "هذه الصفحة للأدمن فقط" };
+const DENIED = { success: false as const, error: "هذه الصفحة للأدمن والمشرفين فقط" };
 
 /** Approves the connection and returns Claude's address to go back to. */
 export async function approveConnection(
   query: Record<string, string>
 ): Promise<{ success: true; redirectTo: string } | { success: false; error: string }> {
-  const session = await requireAdminAction();
+  const session = await requireAdminAction("any");
   if (!session) return DENIED;
 
   /* Read again here: the page's own check ran on what the browser was shown. */
@@ -37,7 +37,7 @@ export async function approveConnection(
 
 /** Disconnects one Claude. It stops working on its next request. */
 export async function revokeConnection(id: string): Promise<{ success: boolean; error?: string }> {
-  const session = await requireAdminAction();
+  const session = await requireAdminAction("any");
   if (!session) return DENIED;
 
   try {

@@ -30,8 +30,9 @@ async function handle(request: Request) {
 
   return mcpSession.run(session, async () => {
     /* The same check the panel makes, which also refuses a connection approved
-       before the account's last password change. */
-    const auth = await requireAdmin();
+       before the account's last password change. "any" lets staff in; which
+       tools they get is decided in createSiteServer. */
+    const auth = await requireAdmin("any");
     if (!auth.ok) return signInFirst();
 
     /* One server per request and a plain JSON answer: nothing is kept in memory

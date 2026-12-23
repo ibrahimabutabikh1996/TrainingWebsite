@@ -6,10 +6,10 @@ import { isMissingTable } from "@/lib/store/catalog";
 import { ApproveConnection, Connections, SignIn } from "./ConnectClaudeClient";
 import "./connect-claude.css";
 
-/* Where the coach links Claude to the site, and unlinks it.
+/* Where the coach, or a staff member, links Claude to the site, and unlinks it.
  *
  * Claude opens it with a sign-in request in the address; opened without one it
- * lists what is connected. It asks for an admin session itself rather than
+ * lists what that account connected. It asks for a panel session itself rather than
  * through `requireAdminPage`, whose redirect to /login would lose the request
  * Claude is waiting on. */
 
@@ -25,7 +25,7 @@ export default async function ConnectClaudePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireAdminAction();
+  const session = await requireAdminAction("any");
   const params = await searchParams;
 
   const query: Record<string, string> = {};
@@ -40,7 +40,7 @@ export default async function ConnectClaudePage({
   } else if (!session) {
     content = <SignIn />;
   } else if (asking) {
-    content = <ApproveConnection username={session.username} query={query} />;
+    content = <ApproveConnection username={session.username} isAdmin={session.isAdmin} query={query} />;
   } else {
     content = <Connections url={MCP_URL} connections={await connectionsOf(session.userId)} />;
   }

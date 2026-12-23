@@ -36,7 +36,7 @@ export function SignIn() {
       const data = await res.json();
       if (!res.ok) return setError(data.error || OFFLINE);
       notifySessionChanged();
-      if (!data.isAdmin) return setError("هذا الحساب ليس حساب أدمن");
+      if (!data.isAdmin && !data.isStaff) return setError("هذا الحساب ليس حساب أدمن أو مشرف");
       router.refresh();
     } catch {
       setError(OFFLINE);
@@ -47,7 +47,7 @@ export function SignIn() {
 
   return (
     <form onSubmit={submit} className="cc-stack">
-      <p className="cc-text">سجّل الدخول بحساب الأدمن للمتابعة.</p>
+      <p className="cc-text">سجّل الدخول بحساب الأدمن أو المشرف للمتابعة.</p>
       <ErrorLine message={error} />
       <div className="ui-field">
         <label className="ui-field-label" htmlFor="cc-username">اسم المستخدم</label>
@@ -81,7 +81,15 @@ export function SignIn() {
   );
 }
 
-export function ApproveConnection({ username, query }: { username: string; query: Record<string, string> }) {
+export function ApproveConnection({
+  username,
+  isAdmin,
+  query,
+}: {
+  username: string;
+  isAdmin: boolean;
+  query: Record<string, string>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,11 +116,18 @@ export function ApproveConnection({ username, query }: { username: string; query
       <p className="cc-text">
         كلود يطلب الاتصال بالموقع باسم <bdi>{username}</bdi>. بعد الموافقة يستطيع أن:
       </p>
-      <ul className="cc-list">
-        <li>يعرض المشتركين وبياناتهم، والكورسات، والأنظمة الغذائية، والتمارين، والتحديات، والمتجر</li>
-        <li>يجدد ويوقف الاشتراكات، ويعيّن الكورسات والأنظمة الغذائية</li>
-        <li>يعدّل التمارين والتحديات وحالة الطلبات والمخزون</li>
-      </ul>
+      {isAdmin ? (
+        <ul className="cc-list">
+          <li>يعرض المشتركين وبياناتهم، والكورسات، والأنظمة الغذائية، والتمارين، والتحديات، والمتجر</li>
+          <li>يجدد ويوقف الاشتراكات، ويعيّن الكورسات والأنظمة الغذائية</li>
+          <li>يعدّل التمارين والتحديات وحالة الطلبات والمخزون</li>
+        </ul>
+      ) : (
+        <ul className="cc-list">
+          <li>يعرض ويعدّل ما تسمح به صلاحياتك في الموقع فقط</li>
+          <li>يصل إلى المشتركين المسندين إليك فقط</li>
+        </ul>
+      )}
       <p className="cc-text">لا يستطيع الحذف، ولا تغيير كلمات المرور، ولا إدارة الموظفين.</p>
       <ErrorLine message={error} />
       <button type="button" className="ui-btn ui-btn--primary ui-btn--block" onClick={approve} disabled={busy}>
