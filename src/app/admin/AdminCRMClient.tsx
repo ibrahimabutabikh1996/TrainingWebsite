@@ -1042,7 +1042,7 @@ export default function AdminCRMClient({
               </table>
             </div>
 
-            <div className="crm-pager">
+            <div className="crm-pager crm-pager--bar">
               <div className="crm-pager-size">
                 <CustomSelect
                   value={pageSize}
@@ -1069,6 +1069,7 @@ export default function AdminCRMClient({
               >
                 <Icon name="chevron_right" />
               </button>
+              <span className="crm-pager-page">صفحة {currentPage} من {pageCount}</span>
               <button
                 type="button"
                 className="crm-pager-btn"

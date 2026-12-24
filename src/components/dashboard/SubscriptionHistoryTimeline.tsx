@@ -47,8 +47,8 @@ interface Props {
   /* False for a staff member who may look at a subscriber but not change
      their record: the delete and restore controls are not drawn. */
   canEdit?: boolean;
-  /* Which part of the record to draw: the months already over («السجل»), or
-     the course and diet («البرامج») or what was done («المتابعة») of the month
+  /* Which part of the record to draw: the current month's details and the
+     months already over (inside «الاشتراك»), or the course and diet («البرامج») or what was done («المتابعة») of the month
      in progress. */
   view?: "history" | "programs" | "progress";
 }
@@ -235,8 +235,8 @@ export function SubscriptionHistoryTimeline({
     </div>
   );
 
-  /* What the trainee did in a month: the weights lifted, the weigh-ins, and the
-     month's own answers and files. Each a part of whichever card holds it. */
+  /* What the trainee did in a month: the weights lifted and the weigh-ins.
+     Each a part of whichever card holds it. */
   const followParts = (item: MonthlyArchive, open: boolean) => {
     const slice = sliceOf(item);
     return (
@@ -277,22 +277,25 @@ export function SubscriptionHistoryTimeline({
           />
           </div>
         </details>
-
-        {/* The month's answers and files — the very component the standalone
-            "سجل الأشهر" panel was built from. Its groups are the parts. */}
-        {slice.monthRecord ? (
-          <div className="sub-part sub-month-info">
-            <MonthSection
-              month={slice.monthRecord.month}
-              monthIndex={slice.monthRecord.index}
-              profileId={profile.id}
-              planNames={planNames}
-              canEdit={canEdit}
-            />
-          </div>
-        ) : null}
       </>
     );
+  };
+
+  /* The month's answers and files — the very component the standalone
+     "سجل الأشهر" panel was built from. Its groups are the parts. */
+  const infoPart = (item: MonthlyArchive) => {
+    const { monthRecord } = sliceOf(item);
+    return monthRecord ? (
+      <div className="sub-part sub-month-info">
+        <MonthSection
+          month={monthRecord.month}
+          monthIndex={monthRecord.index}
+          profileId={profile.id}
+          planNames={planNames}
+          canEdit={canEdit}
+        />
+      </div>
+    ) : null;
   };
 
   const monthHead = (item: MonthlyArchive, extra?: React.ReactNode) => (
@@ -335,12 +338,44 @@ export function SubscriptionHistoryTimeline({
     );
   }
 
-  /* «السجل»: the months already over, each closed until opened. The month in
-     progress has its own two tabs. */
+  /* Inside «الاشتراك»: the current month's answers and files, then the months
+     already over, each closed until opened. The current month's course and
+     logs have their own two tabs. */
   const past = history.filter((m) => m.status !== "current");
+  const currentOpen = current ? openMonths[current.monthNumber] ?? false : false;
+  const toggleCurrent = () => {
+    if (current) setOpenMonths((prev) => ({ ...prev, [current.monthNumber]: !currentOpen }));
+  };
 
   return (
     <>
+      {current && (
+        <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
+          <div
+            className={`sub-sec-head is-toggle${currentOpen ? "" : " is-closed"}`}
+            role="button"
+            tabIndex={0}
+            aria-expanded={currentOpen}
+            onClick={toggleCurrent}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleCurrent();
+              }
+            }}
+          >
+            <span className="ui-icon-tile"><Icon name="account_box" /></span>
+            <h3 className="sub-sec-title">
+              تفاصيل المشترك
+              <span className="sub-sec-sub">الإجابات والمرفقات والصور، {current.monthName}</span>
+            </h3>
+            <span className="ui-badge">الشهر الحالي</span>
+            <Icon name="expand_more" className="sub-sec-chev" />
+          </div>
+          {currentOpen && infoPart(current)}
+        </section>
+      )}
+
       <section className="ui-card sub-card" style={{ display: "flex", flexDirection: "column" }}>
         <div className="sub-sec-head">
           <span className="ui-icon-tile"><Icon name="history" /></span>
@@ -359,9 +394,6 @@ export function SubscriptionHistoryTimeline({
             <span className="sub-row-val">{firstMonth?.startDate || "--"}</span>
           </li>
         </ul>
-        {past.length === 0 && (
-          <p className="sub-note">لا توجد أشهر سابقة بعد. الشهر الحالي في تبويبي «البرامج» و«المتابعة».</p>
-        )}
       </section>
 
       {past.map((item) => {
@@ -421,6 +453,7 @@ export function SubscriptionHistoryTimeline({
                 </div>
 
                 {isInfoOpen && followParts(item, false)}
+                {isInfoOpen && infoPart(item)}
 
                 {isAdminView && canEdit && (
                   <div className="sub-part">

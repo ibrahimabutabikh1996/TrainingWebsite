@@ -295,7 +295,15 @@ export default function WorkoutProgress({
                    reps. Each exercise lists only the rounds it has. Round 999 is
                    not a round — it is the "finished" button on the trainee's
                    screen (WorkoutPlan) — so it shows as a tag, not as a line. */
-                <ol className="crm-wp-list">
+                <ol
+                  className="crm-wp-list"
+                  /* The day's colour again, for the superset rows. */
+                  style={
+                    selectedDayNumbers.length > 0
+                      ? ({ "--day-accent": dayAccent(selectedDayNumbers[0]) } as CSSProperties)
+                      : undefined
+                  }
+                >
                   {dayRows.map(([exId, ex], i) => {
                     const sets = [...ex.sets.entries()]
                       .filter(([setIndex]) => setIndex !== 999)
@@ -359,7 +367,14 @@ export default function WorkoutProgress({
                                   {cell.weight != null && <small>كغم</small>}
                                 </span>
                                 <span className="crm-wp-reps">
-                                  {cell.reps ? `× ${cell.reps} تكرار` : "—"}
+                                  {cell.reps ? (
+                                    <>
+                                      <i>× </i>
+                                      <b>{cell.reps}</b> <small>تكرار</small>
+                                    </>
+                                  ) : (
+                                    "—"
+                                  )}
                                 </span>
                               </li>
                             ))}

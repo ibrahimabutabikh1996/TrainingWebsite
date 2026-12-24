@@ -201,8 +201,9 @@ export default async function ProfileDetailsPage({
 
         {/* The page's settings in groups, one tab each, under the header: the
             subscription (validity, activations, a renewal waiting on a
-            decision), the record of months with their courses, diets, answers,
-            workouts and weigh-ins, and the account (sign-in details, then
+            decision, the current month's answers and files, the record of past
+            months), the current month's course and diet, its workouts and
+            weigh-ins, and the account (sign-in details, then
             clearing the record or deleting the subscriber). */}
         <ProfileTabs
           initialTab={typeof tab === "string" ? tab : undefined}
@@ -228,6 +229,16 @@ export default async function ProfileDetailsPage({
                     existingAccount={existingAccount}
                     canManageAccount={sessionCan(session, "subscribers.accounts")}
                     canSuspend={sessionCan(session, "subscribers.suspend")}
+                  />
+                  {/* The current month's answers and files, then the months
+                      already over, each read on its own: its course, diet,
+                      answers, weights and weigh-ins narrowed to its dates. */}
+                  <AdminSubscriptionTimeline
+                    view="history"
+                    profileId={profile.id}
+                    planNames={planNames}
+                    canEdit={sessionCan(session, "subscribers.edit")}
+                    madeBy={session.isAdmin ? undefined : session.userId}
                   />
                 </>
               ),
@@ -256,22 +267,6 @@ export default async function ProfileDetailsPage({
               content: (
                 <AdminSubscriptionTimeline
                   view="progress"
-                  profileId={profile.id}
-                  planNames={planNames}
-                  canEdit={sessionCan(session, "subscribers.edit")}
-                  madeBy={session.isAdmin ? undefined : session.userId}
-                />
-              ),
-            },
-            {
-              id: "history",
-              label: "السجل",
-              icon: "history",
-              content: (
-                /* The months already over, each read on its own: its course,
-                   diet, answers, weights and weigh-ins narrowed to its dates. */
-                <AdminSubscriptionTimeline
-                  view="history"
                   profileId={profile.id}
                   planNames={planNames}
                   canEdit={sessionCan(session, "subscribers.edit")}
