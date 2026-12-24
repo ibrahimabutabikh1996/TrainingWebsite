@@ -21,6 +21,7 @@ import { INTAKE_FIELDS } from "@/lib/subscriptionMonths";
 import "../landing.css"; // fixed navbar + shared premium chrome
 import "./form.css";
 import { optimizedSrc, optimizedSrcSet } from "@/lib/imageOptim";
+import SeasonalLoader from "@/components/seasonal/SeasonalLoader";
 
 const TOTAL_STEPS = 4;
 
@@ -599,6 +600,7 @@ function FormContent({ planNames }: { planNames: PlanNames }) {
 function FormFallback() {
   return (
     <div className="form-loading">
+      <SeasonalLoader>
       <img
         src={optimizedSrc("/images/logo/vLogo.png", 384)}
         srcSet={optimizedSrcSet("/images/logo/vLogo.png", [256, 384])}
@@ -606,6 +608,7 @@ function FormFallback() {
         alt="Loading..."
         className="loading-vlogo"
       />
+      </SeasonalLoader>
       <span>{t("form_loading")}</span>
     </div>
   );

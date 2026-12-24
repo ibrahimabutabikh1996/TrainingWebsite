@@ -18,8 +18,8 @@ export function rememberSeason(season: Season) {
 /* For the very first paint. React leaves a loading screen that came with the
    page alone until the page itself is ready, so there the wreath is put on by
    the stylesheet (seasonal.css), from this mark. Run in the root layout, before
-   anything is drawn; the panels are left out, as in SeasonalLoader. */
-export const MARK_SEASON = `try{if(localStorage.getItem("${KEY}")==="2"&&!/^\\/(admin|dashboard)/.test(location.pathname))document.documentElement.dataset.season="lights"}catch{}`;
+   anything is drawn. */
+export const MARK_SEASON = `try{if(localStorage.getItem("${KEY}")==="2")document.documentElement.dataset.season="lights"}catch{}`;
 
 export function recallSeason(): Season {
   try {

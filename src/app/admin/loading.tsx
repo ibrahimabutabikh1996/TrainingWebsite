@@ -13,7 +13,8 @@ export default function AdminLoading() {
       minHeight: "60vh",
       gap: "16px"
     }}>
-      {/* The logo alone: the "distant lights" wreath stays out of the panels. */}
+      <div className="loading-content" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", width: "100%" }}>
+      {/* With the "distant lights" effect on, the logo sits inside a wreath; otherwise it is drawn alone. */}
       <SeasonalLoader>
       <img
         src={optimizedSrc("/images/logo/vLogo.png", 384)}
@@ -27,6 +28,7 @@ export default function AdminLoading() {
       <p style={{ color: "var(--admin-outline)", fontSize: "0.95rem", fontWeight: 500 }}>
         جاري التحميل...
       </p>
+      </div>
     </div>
   );
 }

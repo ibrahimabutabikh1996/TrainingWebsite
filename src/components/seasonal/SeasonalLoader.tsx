@@ -1,11 +1,9 @@
 "use client";
 import "./seasonal.css";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { recallSeason } from "./season-memory";
-import { isPanel } from "./SeasonalLayer";
 
 /* The dress of the "distant lights" effect, fetched only when it was the one on. */
 const DistantLights = dynamic(() => import("./DistantLights"), { ssr: false });
@@ -32,10 +30,9 @@ const noSubscription = () => () => {};
 export default function SeasonalLoader({ children }: { children?: ReactNode }) {
   // Off on the server, which cannot see the browser's storage; read on hydration.
   const season = useSyncExternalStore(noSubscription, recallSeason, () => null);
-  const pathname = usePathname() ?? "/";
-  /* With the distant lights, the panels keep the plain logo. The wreath is a
-     picture, not a drawing: it is there as soon as the logo is. */
-  if (season === "lights" && !isPanel(pathname)) {
+  /* On every loading screen, the panels' too. The wreath is a picture, not a
+     drawing: it is there as soon as the logo is. */
+  if (season === "lights") {
     return (
       <>
         <LoaderSoftSnow />

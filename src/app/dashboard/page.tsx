@@ -18,6 +18,7 @@ import "./dashboard.css";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/Icon";
 import { optimizedSrc, optimizedSrcSet } from "@/lib/imageOptim";
+import SeasonalLoader from "@/components/seasonal/SeasonalLoader";
 import type { JsonRecord } from "@/types";
 
 type TabId = "settings" | "weight" | "workout" | "home" | "diet" | "history" | "profile" | "challenges";
@@ -119,7 +120,8 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="dashboard-page" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
-        <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
+        <div className="loading-content" style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
+          <SeasonalLoader>
           <img
         src={optimizedSrc("/images/logo/vLogo.png", 384)}
         srcSet={optimizedSrcSet("/images/logo/vLogo.png", [256, 384])}
@@ -127,6 +129,7 @@ export default function DashboardPage() {
         alt="Loading..."
         className="loading-vlogo"
       />
+          </SeasonalLoader>
           <p style={{ fontSize: "1.1rem", fontWeight: 500, color: "var(--muted2)", margin: 0 }}>{t("dash_checking_db")}</p>
         </div>
       </div>
