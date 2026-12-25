@@ -172,6 +172,9 @@ export default function OrdersClient({ initialOrders, tablesMissing }: { initial
                             ))}
                           </tbody>
                           <tfoot>
+                            {o.discount > 0 && (
+                              <tr><td colSpan={3}>الخصم (<span dir="ltr">{o.coupon_code}</span>)</td><td>-{formatIQD(o.discount)}</td></tr>
+                            )}
                             <tr><td colSpan={3}>التوصيل</td><td>{o.delivery_fee ? formatIQD(o.delivery_fee) : "مجاني"}</td></tr>
                             <tr className="is-grand"><td colSpan={3}>الإجمالي</td><td>{formatIQD(o.total)}</td></tr>
                           </tfoot>

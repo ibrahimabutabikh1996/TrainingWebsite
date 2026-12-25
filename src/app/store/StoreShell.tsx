@@ -10,11 +10,14 @@ import { optimizedSrc, optimizedSrcSet } from "@/lib/imageOptim";
 import {
   IRAQ_GOVERNORATES,
   buildWhatsAppMessage,
+  discountFor,
   formatIQD,
   makeOrderReference,
   normalizeIraqiPhone,
+  phoneFromInput,
   pointsFor,
   whatsAppUrl,
+  type Coupon,
   type StoreSettings,
 } from "@/lib/store/types";
 import { CustomSelect } from "@/components/CustomSelect";
@@ -127,11 +130,18 @@ const REQUIRED_LABELS: [keyof Details, string][] = [
 
 function CartDrawer() {
   const cart = useCart();
-  const { isOpen, close, lines, subtotal, deliveryFee, total, settings } = cart;
+  const { isOpen, close, lines, subtotal, deliveryFee, settings } = cart;
   const [step, setStep] = useState<Step>("cart");
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const [errors, setErrors] = useState<Partial<Record<keyof Details, string>>>({});
-  const points = pointsFor(subtotal, settings);
+  const [couponCode, setCouponCode] = useState("");
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const phoneRef = useRef(details.phone);
+  const discount = discountFor(subtotal, coupon);
+  const total = cart.total - discount;
+  const points = pointsFor(subtotal - discount, settings);
   const [sent, setSent] = useState<{ reference: string; url: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -151,8 +161,13 @@ function CartDrawer() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DETAILS_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of stored data on mount
-      if (saved) setDetails({ ...EMPTY_DETAILS, ...JSON.parse(saved), notes: "" });
+      if (saved) {
+        const stored = { ...EMPTY_DETAILS, ...JSON.parse(saved), notes: "" };
+        stored.phone = normalizeIraqiPhone(String(stored.phone)) ?? "";
+        phoneRef.current = stored.phone;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of stored data on mount
+        setDetails(stored);
+      }
     } catch {}
   }, []);
 
@@ -164,10 +179,58 @@ function CartDrawer() {
     }
   };
 
+  /* A code is checked against the number, so a new number drops it. */
+  const changePhone = (raw: string) => {
+    const phone = phoneFromInput(raw, details.phone);
+    if (phone === details.phone) return;
+    phoneRef.current = phone;
+    setDetails((d) => ({ ...d, phone }));
+    setCoupon(null);
+    setCouponError("");
+    if (errors.phone) setErrors((er) => ({ ...er, phone: undefined }));
+  };
+
+  const applyCoupon = async () => {
+    if (checkingCoupon || !couponCode.trim()) return;
+    const phone = normalizeIraqiPhone(details.phone);
+    if (!phone) {
+      setCouponError("اكتب رقم هاتفك أولاً");
+      return;
+    }
+    setCheckingCoupon(true);
+    setCouponError("");
+    try {
+      const res = await fetch("/api/store/coupons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: couponCode, phone }),
+      });
+      const data = await res.json();
+      /* The number was changed while this was being answered. */
+      if (phoneRef.current !== phone) return;
+      if (res.ok) setCoupon(data);
+      else {
+        /* The line under the box can sit below the fold on a phone. */
+        setCouponError(data.error || "تعذّر التحقق من الكوبون");
+        toast.error(data.error || "تعذّر التحقق من الكوبون");
+      }
+    } catch {
+      setCouponError("تعذّر التحقق من الكوبون");
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    setCoupon(null);
+    setCouponCode("");
+    setCouponError("");
+  };
+
   const validate = (): boolean => {
     const next: typeof errors = {};
     if (details.name.trim().length < 2) next.name = "اكتب اسمك";
-    if (!normalizeIraqiPhone(details.phone)) next.phone = "رقم عراقي صحيح، مثل 07XXXXXXXXX";
+    if (!normalizeIraqiPhone(details.phone)) next.phone = "أكمل الرقم: 9 أرقام بعد 07";
     if (!details.city) next.city = "اختر المحافظة";
     if (details.address.trim().length < 4) next.address = "اكتب العنوان بالتفصيل";
     setErrors(next);
@@ -189,6 +252,11 @@ function CartDrawer() {
      and the server works the money out again for the panel. */
   const placeOrder = () => {
     if (!validate() || lines.length === 0) return;
+    if (couponCode.trim() && !coupon) {
+      setCouponError((e) => e || "اضغط تطبيق لتفعيل الكوبون، أو امسحه");
+      toast.error("الكوبون غير مفعّل: اضغط تطبيق أو امسحه");
+      return;
+    }
     const phone = normalizeIraqiPhone(details.phone)!;
     const reference = makeOrderReference();
     const items = lines.map((l) => ({
@@ -209,6 +277,8 @@ function CartDrawer() {
       items,
       subtotal,
       delivery_fee: deliveryFee,
+      discount,
+      coupon_code: coupon?.code ?? null,
       total,
       location: null,
       points,
@@ -226,6 +296,7 @@ function CartDrawer() {
         city: details.city,
         address: details.address,
         notes: details.notes,
+        coupon: coupon?.code,
         items: items.map(({ productId, size, flavor, qty }) => ({ productId, size, flavor, qty })),
       }),
     }).catch(() => {});
@@ -238,6 +309,7 @@ function CartDrawer() {
     setSent({ reference, url });
     setStep("sent");
     cart.clear();
+    removeCoupon();
   };
 
   const field = (key: keyof Details) => ({
@@ -340,7 +412,7 @@ function CartDrawer() {
                     </div>
                   </div>
                 )}
-                <Totals subtotal={subtotal} deliveryFee={deliveryFee} total={total} />
+                <Totals subtotal={subtotal} discount={discount} deliveryFee={deliveryFee} total={total} />
                 {points > 0 && <PointsNote points={points} />}
                 {settings.store_open ? (
                   <button type="button" className="btn-primary st-btn st-btn--block" onClick={() => setStep("details")}>
@@ -372,7 +444,19 @@ function CartDrawer() {
               </label>
               <label className="st-field" data-field="phone">
                 <span>رقم الهاتف</span>
-                <input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXXX" {...field("phone")} />
+                <span className="st-phone" dir="ltr">
+                  <span className="st-phone-prefix">07</span>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    placeholder="XXXXXXXXX"
+                    value={details.phone.slice(2)}
+                    onChange={(e) => changePhone(e.target.value)}
+                    aria-invalid={errors.phone ? true : undefined}
+                  />
+                </span>
                 {errors.phone && <em>{errors.phone}</em>}
               </label>
               <div className="st-field" data-field="city">
@@ -400,6 +484,40 @@ function CartDrawer() {
                 <span>ملاحظات <small>(اختياري)</small></span>
                 <textarea rows={2} placeholder="وقت التوصيل المناسب، أي تفاصيل أخرى…" {...field("notes")} />
               </label>
+              <div className="st-field">
+                <span id="st-coupon-label">كوبون الخصم <small>(اختياري)</small></span>
+                <div className="st-coupon">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    autoComplete="off"
+                    maxLength={20}
+                    aria-labelledby="st-coupon-label"
+                    value={couponCode}
+                    readOnly={!!coupon || checkingCoupon}
+                    onChange={(e) => {
+                      setCouponCode(e.target.value.toUpperCase());
+                      setCouponError("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      if (!coupon) void applyCoupon();
+                    }}
+                    aria-invalid={couponError ? true : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary"
+                    onClick={coupon ? removeCoupon : applyCoupon}
+                    disabled={checkingCoupon || !couponCode.trim()}
+                  >
+                    {coupon ? "إزالة" : checkingCoupon ? "جارِ التحقق…" : "تطبيق"}
+                  </button>
+                </div>
+                {couponError && <em role="alert">{couponError}</em>}
+                {coupon && <small className="st-coupon-ok" role="status">تم تطبيق الخصم. الكوبون يُستخدم مرة واحدة لكل رقم.</small>}
+              </div>
             </div>
 
             <div className="st-drawer-foot">
@@ -411,7 +529,7 @@ function CartDrawer() {
                   </div>
                 ))}
               </div>
-              <Totals subtotal={subtotal} deliveryFee={deliveryFee} total={total} />
+              <Totals subtotal={subtotal} discount={discount} deliveryFee={deliveryFee} total={total} />
               {points > 0 && <PointsNote points={points} />}
               <button type="submit" className="btn-primary st-btn st-btn--block st-btn--whatsapp">
                 <MessageCircle aria-hidden="true" />
@@ -454,10 +572,11 @@ function PointsNote({ points }: { points: number }) {
   );
 }
 
-function Totals({ subtotal, deliveryFee, total }: { subtotal: number; deliveryFee: number; total: number }) {
+function Totals({ subtotal, discount, deliveryFee, total }: { subtotal: number; discount: number; deliveryFee: number; total: number }) {
   return (
     <dl className="st-totals">
       <div><dt>المجموع</dt><dd>{formatIQD(subtotal)}</dd></div>
+      {discount > 0 && <div><dt>الخصم</dt><dd className="st-free">-{formatIQD(discount)}</dd></div>}
       <div><dt>التوصيل</dt><dd>{deliveryFee === 0 ? <span className="st-free">مجاني</span> : formatIQD(deliveryFee)}</dd></div>
       <div className="st-totals-grand"><dt>الإجمالي</dt><dd>{formatIQD(total)}</dd></div>
     </dl>

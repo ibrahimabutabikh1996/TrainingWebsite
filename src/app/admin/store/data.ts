@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { isMissingTable } from "@/lib/store/catalog";
-import type { OrderItem, StoreOrder } from "@/lib/store/types";
+import type { CouponKind, OrderItem, StoreCoupon, StoreOrder } from "@/lib/store/types";
 
 /* Reads for the store panel. Each returns null when the tables are not there
    yet, so a screen can say "run the SQL file" instead of failing. */
@@ -20,6 +20,8 @@ export function toOrder(r: OrderRow): StoreOrder {
     items: (Array.isArray(r.items) ? r.items : []) as unknown as OrderItem[],
     subtotal: r.subtotal,
     delivery_fee: r.delivery_fee,
+    discount: r.discount,
+    coupon_code: r.coupon_code,
     total: r.total,
     status: r.status,
     created_at: r.created_at.toISOString(),
@@ -39,6 +41,28 @@ export async function getOrders(limit = 500, where: { customer_id?: string } = {
     return rows.map(toOrder);
   } catch (error) {
     if (!isMissingTable(error)) console.error("[store] Failed to read orders:", error);
+    return null;
+  }
+}
+
+/** The coupons, newest first, each with the numbers that used it. */
+export async function getCoupons(): Promise<StoreCoupon[] | null> {
+  try {
+    const rows = await prisma.store_coupons.findMany({
+      orderBy: { created_at: "desc" },
+      include: { uses: { orderBy: { created_at: "desc" } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      kind: r.kind as CouponKind,
+      value: r.value,
+      is_active: r.is_active,
+      expires_at: r.expires_at?.toISOString() ?? null,
+      uses: r.uses.map((u) => ({ phone: u.phone, order_reference: u.order_reference, created_at: u.created_at.toISOString() })),
+    }));
+  } catch (error) {
+    if (!isMissingTable(error)) console.error("[store] Failed to read coupons:", error);
     return null;
   }
 }

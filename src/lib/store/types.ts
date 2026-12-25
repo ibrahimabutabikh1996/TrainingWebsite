@@ -293,6 +293,43 @@ export function deliveryFeeFor(subtotal: number, settings: Pick<StoreSettings, "
 }
 
 /* ------------------------------------------------------------------ *
+ * Coupons
+ * ------------------------------------------------------------------ */
+
+export type CouponKind = "percent" | "fixed";
+
+export interface Coupon {
+  code: string;
+  kind: CouponKind;
+  value: number;
+}
+
+export interface StoreCoupon extends Coupon {
+  id: string;
+  is_active: boolean;
+  expires_at: string | null;
+  /** The numbers that used it, newest first. */
+  uses: { phone: string; order_reference: string; created_at: string }[];
+}
+
+/** Codes are compared in capitals, without spaces. Null when it cannot be one. */
+export function normalizeCouponCode(raw: unknown): string | null {
+  const code = typeof raw === "string" ? raw.replace(/\s/g, "").toUpperCase() : "";
+  return /^[A-Z0-9_-]{3,20}$/.test(code) ? code : null;
+}
+
+export function isCouponLive(coupon: { is_active: boolean; expires_at: Date | string | null }): boolean {
+  return coupon.is_active && (!coupon.expires_at || new Date(coupon.expires_at).getTime() > Date.now());
+}
+
+/** What a coupon takes off the products. Never more than they cost; delivery is not touched. */
+export function discountFor(subtotal: number, coupon: Pick<Coupon, "kind" | "value"> | null): number {
+  if (!coupon || subtotal <= 0) return 0;
+  const off = coupon.kind === "percent" ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
+  return Math.max(0, Math.min(subtotal, off));
+}
+
+/* ------------------------------------------------------------------ *
  * Cart and orders
  * ------------------------------------------------------------------ */
 
@@ -366,6 +403,9 @@ export interface StoreOrder {
   items: OrderItem[];
   subtotal: number;
   delivery_fee: number;
+  /** Taken off by the coupon; `total` is already without it. */
+  discount: number;
+  coupon_code: string | null;
   total: number;
   status: string;
   created_at: string;
@@ -443,6 +483,21 @@ export function normalizeIraqiPhone(raw: string): string | null {
   return null;
 }
 
+/** What the checkout's phone box holds, always 07 and up to nine more digits.
+ *  The box shows only those nine; a whole number pasted or autofilled into it,
+ *  with 07 or +964, is recognised rather than cut short. */
+export function phoneFromInput(raw: string, previous: string): string {
+  const digits = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "");
+  if (digits.length === 10 && previous.length === 11) return previous;
+  const whole = digits.length >= 10 ? normalizeIraqiPhone(digits) : null;
+  if (whole) return whole;
+  const rest = digits.replace(/^07/, "").slice(0, 9);
+  return rest ? `07${rest}` : "";
+}
+
 export interface OrderDraft {
   reference: string;
   customer_name: string;
@@ -453,6 +508,8 @@ export interface OrderDraft {
   items: OrderItem[];
   subtotal: number;
   delivery_fee: number;
+  discount: number;
+  coupon_code: string | null;
   total: number;
   location: GeoPoint | null;
   points: number;
@@ -472,6 +529,7 @@ export function buildWhatsAppMessage(order: OrderDraft): string {
   });
   lines.push("");
   lines.push(`المجموع: ${formatIQD(order.subtotal)}`);
+  if (order.discount > 0) lines.push(`الخصم (${order.coupon_code}): -${formatIQD(order.discount)}`);
   lines.push(`التوصيل: ${order.delivery_fee === 0 ? "مجاني" : formatIQD(order.delivery_fee)}`);
   lines.push(`*الإجمالي: ${formatIQD(order.total)}*`);
   lines.push("");

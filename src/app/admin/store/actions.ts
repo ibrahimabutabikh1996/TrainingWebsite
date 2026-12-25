@@ -8,11 +8,14 @@ import { getCustomerDetail } from "./data";
 import {
   isOrderStatus,
   isStoreCategory,
+  normalizeCouponCode,
   normalizeSettings,
   parseVariants,
   sumVariants,
   variantLabel,
+  type CouponKind,
   type OrderItem,
+  type StoreCoupon,
   type StoreProduct,
   type StoreSettings,
   type VariantStock,
@@ -382,6 +385,49 @@ export async function saveStoreSettings(input: StoreSettings): Promise<Result<St
     return { success: true, data: settings };
   } catch (error) {
     return failure(error, "تعذّر حفظ الإعدادات");
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Coupons
+ * ------------------------------------------------------------------ */
+
+const NO_COUPON_TABLES = {
+  success: false as const,
+  error: "جداول الكوبونات غير موجودة بعد — شغّل ملف prisma/manual/2026-12-25-store-coupons.sql في Supabase",
+};
+
+export async function createCoupon(input: { code: string; kind: CouponKind; value: number; expires_on: string }): Promise<Result<StoreCoupon>> {
+  if (!(await requireAdminAction())) return DENIED;
+  const code = normalizeCouponCode(input?.code);
+  if (!code) return { success: false, error: "الكود من 3 إلى 20 حرفاً إنكليزياً أو رقماً" };
+  const kind = input.kind === "fixed" ? "fixed" : "percent";
+  const value = money(input.value);
+  if (!value || (kind === "percent" && value > 100)) return { success: false, error: "قيمة الخصم غير صحيحة" };
+  /* The last day counts whole, in Baghdad. */
+  const expires_at = input.expires_on ? new Date(`${input.expires_on}T23:59:59+03:00`) : null;
+  if (expires_at && !(expires_at.getTime() > Date.now())) return { success: false, error: "تاريخ الانتهاء غير صحيح" };
+
+  try {
+    const row = await prisma.store_coupons.create({ data: { code, kind, value, expires_at } });
+    revalidatePath("/admin/store/coupons");
+    return { success: true, data: { id: row.id, code, kind, value, is_active: row.is_active, expires_at: expires_at?.toISOString() ?? null, uses: [] } };
+  } catch (error) {
+    if ((error as { code?: string })?.code === "P2002") return { success: false, error: "هذا الكود موجود مسبقاً" };
+    if (isMissingTable(error)) return NO_COUPON_TABLES;
+    return failure(error, "تعذّرت إضافة الكوبون");
+  }
+}
+
+export async function setCouponActive(id: string, is_active: boolean): Promise<Result> {
+  if (!(await requireAdminAction())) return DENIED;
+  try {
+    await prisma.store_coupons.update({ where: { id: String(id) }, data: { is_active: is_active === true } });
+    revalidatePath("/admin/store/coupons");
+    return { success: true };
+  } catch (error) {
+    if (isMissingTable(error)) return NO_COUPON_TABLES;
+    return failure(error, "تعذّر تحديث الكوبون");
   }
 }
 

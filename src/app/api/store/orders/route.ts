@@ -6,7 +6,10 @@ import {
   IRAQ_GOVERNORATES,
   MAX_LINE_QTY,
   deliveryFeeFor,
+  discountFor,
+  isCouponLive,
   isOrderReference,
+  normalizeCouponCode,
   normalizeIraqiPhone,
   parseVariants,
   pointsFor,
@@ -14,6 +17,7 @@ import {
   sumVariants,
   variantLabel,
   variantQty,
+  type CouponKind,
   type OrderItem,
 } from "@/lib/store/types";
 
@@ -58,6 +62,7 @@ export async function POST(request: Request) {
   const city = text(body.city, 40);
   const address = text(body.address, 300);
   const notes = text(body.notes, 500);
+  const code = normalizeCouponCode(body.coupon);
 
   if (!isOrderReference(reference)) return NextResponse.json({ error: "رقم الطلب غير صالح" }, { status: 400 });
   if (name.length < 2) return NextResponse.json({ error: "الاسم مطلوب" }, { status: 400 });
@@ -110,8 +115,9 @@ export async function POST(request: Request) {
 
   const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
   const delivery_fee = deliveryFeeFor(subtotal, settings);
-  const total = subtotal + delivery_fee;
-  const points_earned = pointsFor(subtotal, settings);
+  let discount = 0;
+  let total = subtotal + delivery_fee;
+  let points_earned = pointsFor(subtotal, settings);
 
   try {
     /* One customer per phone number. The first order's name and address are
@@ -120,6 +126,24 @@ export async function POST(request: Request) {
        its own address. The order and its customer are written together or not
        at all. */
     await prisma.$transaction(async (tx) => {
+      /* The coupon is used up with the order or not at all. The row for this
+         phone is what claims it: the database refuses a second one, so the
+         code works once per number however many orders arrive together. A code
+         that does not hold leaves the order at its full price. */
+      const coupon = code ? await tx.store_coupons.findUnique({ where: { code } }) : null;
+      let coupon_code: string | null = null;
+      if (coupon && isCouponLive(coupon)) {
+        const claimed = await tx.store_coupon_uses.createMany({
+          data: [{ coupon_id: coupon.id, phone, order_reference: reference }],
+          skipDuplicates: true,
+        });
+        if (claimed.count === 1) {
+          coupon_code = coupon.code;
+          discount = discountFor(subtotal, { kind: coupon.kind as CouponKind, value: coupon.value });
+          total = subtotal - discount + delivery_fee;
+          points_earned = pointsFor(subtotal - discount, settings);
+        }
+      }
       const customer = await tx.store_customers.upsert({
         where: { phone },
         update: {},
@@ -139,6 +163,8 @@ export async function POST(request: Request) {
         items: items as unknown as object,
         subtotal,
         delivery_fee,
+        discount,
+        coupon_code,
         total,
         status: "delivered",
         stock_applied: true,
@@ -187,14 +213,14 @@ export async function POST(request: Request) {
         });
       }
     });
-    return NextResponse.json({ ok: true, recorded: true, reference, subtotal, delivery_fee, total, points_earned });
+    return NextResponse.json({ ok: true, recorded: true, reference, subtotal, delivery_fee, discount, total, points_earned });
   } catch (error) {
     /* The same reference twice is a retried request — already recorded. */
     if ((error as { code?: string })?.code === "P2002") {
-      return NextResponse.json({ ok: true, recorded: true, reference, subtotal, delivery_fee, total });
+      return NextResponse.json({ ok: true, recorded: true, reference, subtotal, delivery_fee, discount, total });
     }
     if (!isMissingTable(error)) console.error("[store] Failed to record order:", error);
     /* The order went to WhatsApp regardless; say so rather than fail it. */
-    return NextResponse.json({ ok: true, recorded: false, reference, subtotal, delivery_fee, total });
+    return NextResponse.json({ ok: true, recorded: false, reference, subtotal, delivery_fee, discount, total });
   }
 }
