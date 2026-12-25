@@ -68,7 +68,11 @@ export async function r2Put(
        refuse; at runtime it is an ordinary ArrayBuffer view. Copying a 50 MB
        clip just to satisfy the type is not worth it. */
     body: body as Uint8Array<ArrayBuffer>,
-    headers: { "Content-Type": contentType, "Cache-Control": cacheControl },
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": cacheControl,
+      "Content-Length": String(body.byteLength),
+    },
   });
   return { error: response.ok ? null : `R2 PUT ${key} answered ${response.status}` };
 }
