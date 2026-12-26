@@ -409,9 +409,31 @@ export async function createCoupon(input: { code: string; kind: CouponKind; valu
   if (expires_at && !(expires_at.getTime() > Date.now())) return { success: false, error: "تاريخ الانتهاء غير صحيح" };
 
   try {
-    const row = await prisma.store_coupons.create({ data: { code, kind, value, expires_at } });
+    /* A code that was deleted and is added again still knows who used it: the
+       orders kept the code and the number, so those numbers are put back. */
+    const { row, uses } = await prisma.$transaction(async (tx) => {
+      const row = await tx.store_coupons.create({ data: { code, kind, value, expires_at } });
+      const orders = await tx.store_orders.findMany({
+        where: { coupon_code: code },
+        orderBy: { created_at: "desc" },
+        select: { customer_phone: true, reference: true, created_at: true },
+      });
+      const uses = orders
+        .filter((o, i) => orders.findIndex((x) => x.customer_phone === o.customer_phone) === i)
+        .map((o) => ({ phone: o.customer_phone, order_reference: o.reference, created_at: o.created_at }));
+      if (uses.length > 0) {
+        await tx.store_coupon_uses.createMany({ data: uses.map((u) => ({ ...u, coupon_id: row.id })), skipDuplicates: true });
+      }
+      return { row, uses };
+    });
     revalidatePath("/admin/store/coupons");
-    return { success: true, data: { id: row.id, code, kind, value, is_active: row.is_active, expires_at: expires_at?.toISOString() ?? null, uses: [] } };
+    return {
+      success: true,
+      data: {
+        id: row.id, code, kind, value, is_active: row.is_active, expires_at: expires_at?.toISOString() ?? null,
+        uses: uses.map((u) => ({ ...u, created_at: u.created_at.toISOString() })),
+      },
+    };
   } catch (error) {
     if ((error as { code?: string })?.code === "P2002") return { success: false, error: "هذا الكود موجود مسبقاً" };
     if (isMissingTable(error)) return NO_COUPON_TABLES;
@@ -428,6 +450,20 @@ export async function setCouponActive(id: string, is_active: boolean): Promise<R
   } catch (error) {
     if (isMissingTable(error)) return NO_COUPON_TABLES;
     return failure(error, "تعذّر تحديث الكوبون");
+  }
+}
+
+/** Removes a coupon for good. Orders keep the code, the number and the discount,
+ *  which is where `createCoupon` finds who used it if the code is added again. */
+export async function deleteCoupon(id: string): Promise<Result> {
+  if (!(await requireAdminAction())) return DENIED;
+  try {
+    await prisma.store_coupons.delete({ where: { id: String(id) } });
+    revalidatePath("/admin/store/coupons");
+    return { success: true };
+  } catch (error) {
+    if (isMissingTable(error)) return NO_COUPON_TABLES;
+    return failure(error, "تعذّر حذف الكوبون");
   }
 }
 

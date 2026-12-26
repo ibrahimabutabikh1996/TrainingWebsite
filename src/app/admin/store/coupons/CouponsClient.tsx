@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, TicketPercent } from "lucide-react";
+import { Plus, TicketPercent, Trash2 } from "lucide-react";
+import { confirmDialog } from "@/lib/confirmDialog";
 import { formatIQD, isCouponLive, type CouponKind, type StoreCoupon } from "@/lib/store/types";
-import { createCoupon, setCouponActive } from "../actions";
+import { createCoupon, deleteCoupon, setCouponActive } from "../actions";
 
 const EMPTY = { code: "", kind: "percent" as CouponKind, value: "", expires_on: "" };
 
@@ -39,6 +40,24 @@ export default function CouponsClient({ initialCoupons, tablesMissing }: { initi
     }
     setCoupons((list) => list.map((c) => (c.id === coupon.id ? { ...c, is_active } : c)));
     toast.success(is_active ? "تم تفعيل الكوبون" : "تم إيقاف الكوبون");
+  };
+
+  const remove = async (coupon: StoreCoupon) => {
+    const used = coupon.uses.length;
+    const ok = await confirmDialog(
+      used > 0
+        ? `سيُحذف الكوبون ${coupon.code} نهائياً. الأشخاص الذين استخدموه (${used}) يبقى استخدامهم مسجلاً في الطلبات، ولا يمكنهم استخدام الكود نفسه إذا أضفته من جديد.`
+        : `سيُحذف الكوبون ${coupon.code} نهائياً.`,
+      { title: "حذف الكوبون", confirmLabel: "حذف", danger: true }
+    );
+    if (!ok) return;
+    const res = await deleteCoupon(coupon.id);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    setCoupons((list) => list.filter((c) => c.id !== coupon.id));
+    toast.success("تم حذف الكوبون");
   };
 
   return (
@@ -131,6 +150,9 @@ export default function CouponsClient({ initialCoupons, tablesMissing }: { initi
               )}
               <button type="button" className="btn-secondary sa-btn" onClick={() => toggle(c)}>
                 {c.is_active ? "إيقاف" : "تفعيل"}
+              </button>
+              <button type="button" className="btn-secondary sa-btn tone-danger" onClick={() => remove(c)}>
+                <Trash2 aria-hidden="true" /> حذف
               </button>
             </div>
             {openId === c.id && (
