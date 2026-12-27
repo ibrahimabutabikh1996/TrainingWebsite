@@ -15,9 +15,11 @@ import {
   pointsFor,
   priceFor,
   sumVariants,
+  unitDiscountFor,
   variantLabel,
   variantQty,
   type CouponKind,
+  type CouponScope,
   type OrderItem,
 } from "@/lib/store/types";
 
@@ -139,7 +141,12 @@ export async function POST(request: Request) {
         });
         if (claimed.count === 1) {
           coupon_code = coupon.code;
-          discount = discountFor(subtotal, { kind: coupon.kind as CouponKind, value: coupon.value });
+          const terms = { kind: coupon.kind as CouponKind, value: coupon.value, applies_to: coupon.applies_to as CouponScope };
+          discount = discountFor(items, terms);
+          for (const item of items) {
+            const off = unitDiscountFor(item.unitPrice, terms);
+            if (off > 0) item.unitDiscount = off;
+          }
           total = subtotal - discount + delivery_fee;
           points_earned = pointsFor(subtotal - discount, settings);
         }

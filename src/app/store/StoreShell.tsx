@@ -16,6 +16,7 @@ import {
   normalizeIraqiPhone,
   phoneFromInput,
   pointsFor,
+  unitDiscountFor,
   whatsAppUrl,
   type Coupon,
   type StoreSettings,
@@ -139,7 +140,7 @@ function CartDrawer() {
   const [couponError, setCouponError] = useState("");
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const phoneRef = useRef(details.phone);
-  const discount = discountFor(subtotal, coupon);
+  const discount = discountFor(lines, coupon);
   const total = cart.total - discount;
   const points = pointsFor(subtotal - discount, settings);
   const [sent, setSent] = useState<{ reference: string; url: string } | null>(null);
@@ -265,6 +266,7 @@ function CartDrawer() {
       size: l.size,
       flavor: l.flavor,
       unitPrice: l.unitPrice,
+      unitDiscount: unitDiscountFor(l.unitPrice, coupon) || undefined,
       qty: l.qty,
     }));
     const message = buildWhatsAppMessage({
@@ -392,7 +394,7 @@ function CartDrawer() {
                             {line.qty > 1 ? <Minus aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
                           </button>
                         </div>
-                        <strong className="st-line-price">{formatIQD(line.unitPrice * line.qty)}</strong>
+                        <strong className="st-line-price"><LinePrice line={line} coupon={coupon} /></strong>
                       </div>
                     </div>
                   </li>
@@ -412,7 +414,7 @@ function CartDrawer() {
                     </div>
                   </div>
                 )}
-                <Totals subtotal={subtotal} discount={discount} deliveryFee={deliveryFee} total={total} />
+                <Totals subtotal={subtotal} perItem={coupon?.applies_to === "item"} discount={discount} deliveryFee={deliveryFee} total={total} />
                 {points > 0 && <PointsNote points={points} />}
                 {settings.store_open ? (
                   <button type="button" className="btn-primary st-btn st-btn--block" onClick={() => setStep("details")}>
@@ -525,11 +527,11 @@ function CartDrawer() {
                 {lines.map((l) => (
                   <div key={l.key}>
                     <span>{l.qty} × {l.name}</span>
-                    <span>{formatIQD(l.qty * l.unitPrice)}</span>
+                    <span><LinePrice line={l} coupon={coupon} /></span>
                   </div>
                 ))}
               </div>
-              <Totals subtotal={subtotal} discount={discount} deliveryFee={deliveryFee} total={total} />
+              <Totals subtotal={subtotal} perItem={coupon?.applies_to === "item"} discount={discount} deliveryFee={deliveryFee} total={total} />
               {points > 0 && <PointsNote points={points} />}
               <button type="submit" className="btn-primary st-btn st-btn--block st-btn--whatsapp">
                 <MessageCircle aria-hidden="true" />
@@ -572,10 +574,21 @@ function PointsNote({ points }: { points: number }) {
   );
 }
 
-function Totals({ subtotal, discount, deliveryFee, total }: { subtotal: number; discount: number; deliveryFee: number; total: number }) {
+/* A coupon on products shows on each line: the old price struck, the new beside it. */
+function LinePrice({ line, coupon }: { line: { unitPrice: number; qty: number }; coupon: Coupon | null }) {
+  const off = unitDiscountFor(line.unitPrice, coupon);
+  return (
+    <>
+      {off > 0 && <del className="st-was">{formatIQD(line.unitPrice * line.qty)}</del>}
+      {formatIQD((line.unitPrice - off) * line.qty)}
+    </>
+  );
+}
+
+function Totals({ subtotal, perItem, discount, deliveryFee, total }: { subtotal: number; perItem: boolean; discount: number; deliveryFee: number; total: number }) {
   return (
     <dl className="st-totals">
-      <div><dt>المجموع</dt><dd>{formatIQD(subtotal)}</dd></div>
+      <div><dt>{perItem ? "المجموع قبل الخصم" : "المجموع"}</dt><dd>{formatIQD(subtotal)}</dd></div>
       {discount > 0 && <div><dt>الخصم</dt><dd className="st-free">-{formatIQD(discount)}</dd></div>}
       <div><dt>التوصيل</dt><dd>{deliveryFee === 0 ? <span className="st-free">مجاني</span> : formatIQD(deliveryFee)}</dd></div>
       <div className="st-totals-grand"><dt>الإجمالي</dt><dd>{formatIQD(total)}</dd></div>

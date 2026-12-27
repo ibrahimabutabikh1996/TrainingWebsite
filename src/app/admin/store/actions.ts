@@ -14,6 +14,7 @@ import {
   sumVariants,
   variantLabel,
   type CouponKind,
+  type CouponScope,
   type OrderItem,
   type StoreCoupon,
   type StoreProduct,
@@ -397,11 +398,12 @@ const NO_COUPON_TABLES = {
   error: "جداول الكوبونات غير موجودة بعد — شغّل ملف prisma/manual/2026-12-25-store-coupons.sql في Supabase",
 };
 
-export async function createCoupon(input: { code: string; kind: CouponKind; value: number; expires_on: string }): Promise<Result<StoreCoupon>> {
+export async function createCoupon(input: { code: string; kind: CouponKind; value: number; applies_to: CouponScope; expires_on: string }): Promise<Result<StoreCoupon>> {
   if (!(await requireAdminAction())) return DENIED;
   const code = normalizeCouponCode(input?.code);
   if (!code) return { success: false, error: "الكود من 3 إلى 20 حرفاً إنكليزياً أو رقماً" };
   const kind = input.kind === "fixed" ? "fixed" : "percent";
+  const applies_to = input.applies_to === "item" ? "item" : "order";
   const value = money(input.value);
   if (!value || (kind === "percent" && value > 100)) return { success: false, error: "قيمة الخصم غير صحيحة" };
   /* The last day counts whole, in Baghdad. */
@@ -412,7 +414,7 @@ export async function createCoupon(input: { code: string; kind: CouponKind; valu
     /* A code that was deleted and is added again still knows who used it: the
        orders kept the code and the number, so those numbers are put back. */
     const { row, uses } = await prisma.$transaction(async (tx) => {
-      const row = await tx.store_coupons.create({ data: { code, kind, value, expires_at } });
+      const row = await tx.store_coupons.create({ data: { code, kind, value, applies_to, expires_at } });
       const orders = await tx.store_orders.findMany({
         where: { coupon_code: code },
         orderBy: { created_at: "desc" },
@@ -430,7 +432,7 @@ export async function createCoupon(input: { code: string; kind: CouponKind; valu
     return {
       success: true,
       data: {
-        id: row.id, code, kind, value, is_active: row.is_active, expires_at: expires_at?.toISOString() ?? null,
+        id: row.id, code, kind, value, applies_to, is_active: row.is_active, expires_at: expires_at?.toISOString() ?? null,
         uses: uses.map((u) => ({ ...u, created_at: u.created_at.toISOString() })),
       },
     };

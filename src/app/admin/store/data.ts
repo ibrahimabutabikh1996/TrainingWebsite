@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { isMissingTable } from "@/lib/store/catalog";
-import type { CouponKind, OrderItem, StoreCoupon, StoreOrder } from "@/lib/store/types";
+import type { CouponKind, CouponScope, OrderItem, StoreCoupon, StoreOrder } from "@/lib/store/types";
 
 /* Reads for the store panel. Each returns null when the tables are not there
    yet, so a screen can say "run the SQL file" instead of failing. */
@@ -57,6 +57,7 @@ export async function getCoupons(): Promise<StoreCoupon[] | null> {
       code: r.code,
       kind: r.kind as CouponKind,
       value: r.value,
+      applies_to: r.applies_to as CouponScope,
       is_active: r.is_active,
       expires_at: r.expires_at?.toISOString() ?? null,
       uses: r.uses.map((u) => ({ phone: u.phone, order_reference: u.order_reference, created_at: u.created_at.toISOString() })),

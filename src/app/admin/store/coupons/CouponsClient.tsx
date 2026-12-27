@@ -4,10 +4,10 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Plus, TicketPercent, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirmDialog";
-import { formatIQD, isCouponLive, type CouponKind, type StoreCoupon } from "@/lib/store/types";
+import { formatIQD, isCouponLive, type CouponKind, type CouponScope, type StoreCoupon } from "@/lib/store/types";
 import { createCoupon, deleteCoupon, setCouponActive } from "../actions";
 
-const EMPTY = { code: "", kind: "percent" as CouponKind, value: "", expires_on: "" };
+const EMPTY = { code: "", kind: "percent" as CouponKind, value: "", applies_to: "order" as CouponScope, expires_on: "" };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Baghdad" });
 
@@ -112,6 +112,14 @@ export default function CouponsClient({ initialCoupons, tablesMissing }: { initi
             />
           </label>
           <label className="sa-field">
+            <span>الخصم على</span>
+            <select value={form.applies_to} onChange={(e) => setForm({ ...form, applies_to: e.target.value as CouponScope })}>
+              <option value="order">مجموع الطلب</option>
+              <option value="item">كل منتج على حدة</option>
+            </select>
+            <small>{form.applies_to === "order" ? "يُخصم مرة واحدة من مجموع المنتجات." : "يُخصم من سعر كل قطعة في السلة."}</small>
+          </label>
+          <label className="sa-field">
             <span>آخر يوم للاستخدام (اختياري)</span>
             <input type="date" dir="ltr" value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} />
           </label>
@@ -138,6 +146,7 @@ export default function CouponsClient({ initialCoupons, tablesMissing }: { initi
             <div className="sa-field">
               <span>
                 خصم {c.kind === "percent" ? `${c.value}%` : formatIQD(c.value)}
+                {c.applies_to === "item" ? " على كل منتج" : " على مجموع الطلب"}
                 {c.expires_at && ` · لغاية ${day(c.expires_at)}`}
                 {` · استخدمه ${c.uses.length}`}
               </span>

@@ -297,11 +297,14 @@ export function deliveryFeeFor(subtotal: number, settings: Pick<StoreSettings, "
  * ------------------------------------------------------------------ */
 
 export type CouponKind = "percent" | "fixed";
+/** Taken once off the products' total, or off every piece in the cart. */
+export type CouponScope = "order" | "item";
 
 export interface Coupon {
   code: string;
   kind: CouponKind;
   value: number;
+  applies_to: CouponScope;
 }
 
 export interface StoreCoupon extends Coupon {
@@ -322,11 +325,23 @@ export function isCouponLive(coupon: { is_active: boolean; expires_at: Date | st
   return coupon.is_active && (!coupon.expires_at || new Date(coupon.expires_at).getTime() > Date.now());
 }
 
+type CouponTerms = Pick<Coupon, "kind" | "value" | "applies_to">;
+
+function takeOff(amount: number, coupon: CouponTerms): number {
+  const off = coupon.kind === "percent" ? Math.round((amount * coupon.value) / 100) : coupon.value;
+  return Math.max(0, Math.min(amount, off));
+}
+
+/** What a coupon takes off one piece. Zero for a coupon on the whole order. */
+export function unitDiscountFor(unitPrice: number, coupon: CouponTerms | null): number {
+  return coupon?.applies_to === "item" ? takeOff(unitPrice, coupon) : 0;
+}
+
 /** What a coupon takes off the products. Never more than they cost; delivery is not touched. */
-export function discountFor(subtotal: number, coupon: Pick<Coupon, "kind" | "value"> | null): number {
-  if (!coupon || subtotal <= 0) return 0;
-  const off = coupon.kind === "percent" ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
-  return Math.max(0, Math.min(subtotal, off));
+export function discountFor(lines: { unitPrice: number; qty: number }[], coupon: CouponTerms | null): number {
+  if (!coupon) return 0;
+  if (coupon.applies_to === "item") return lines.reduce((n, l) => n + unitDiscountFor(l.unitPrice, coupon) * l.qty, 0);
+  return takeOff(lines.reduce((n, l) => n + l.unitPrice * l.qty, 0), coupon);
 }
 
 /* ------------------------------------------------------------------ *
@@ -388,7 +403,10 @@ export interface OrderItem {
   name: string;
   size: string | null;
   flavor: string | null;
+  /** The price before any coupon. */
   unitPrice: number;
+  /** Taken off each piece by a coupon on products; absent otherwise. */
+  unitDiscount?: number;
   qty: number;
 }
 
@@ -525,10 +543,11 @@ export function buildWhatsAppMessage(order: OrderDraft): string {
   order.items.forEach((item, i) => {
     const variant = [item.size, item.flavor].filter(Boolean).join(" · ");
     lines.push(`${i + 1}. ${item.name}${variant ? ` (${variant})` : ""}`);
-    lines.push(`   ${item.qty} × ${formatIQD(item.unitPrice)} = ${formatIQD(item.qty * item.unitPrice)}`);
+    const price = item.unitPrice - (item.unitDiscount ?? 0);
+    lines.push(`   ${item.qty} × ${formatIQD(price)}${item.unitDiscount ? ` (بدل ${formatIQD(item.unitPrice)})` : ""} = ${formatIQD(item.qty * price)}`);
   });
   lines.push("");
-  lines.push(`المجموع: ${formatIQD(order.subtotal)}`);
+  lines.push(`${order.items.some((i) => i.unitDiscount) ? "المجموع قبل الخصم" : "المجموع"}: ${formatIQD(order.subtotal)}`);
   if (order.discount > 0) lines.push(`الخصم (${order.coupon_code}): -${formatIQD(order.discount)}`);
   lines.push(`التوصيل: ${order.delivery_fee === 0 ? "مجاني" : formatIQD(order.delivery_fee)}`);
   lines.push(`*الإجمالي: ${formatIQD(order.total)}*`);

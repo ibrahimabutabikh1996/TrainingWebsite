@@ -166,14 +166,17 @@ export default function OrdersClient({ initialOrders, tablesMissing }: { initial
                                   {(it.size || it.flavor) && <small>{[it.size, it.flavor].filter(Boolean).join(" · ")}</small>}
                                 </td>
                                 <td>{it.qty}</td>
-                                <td>{formatIQD(it.unitPrice)}</td>
-                                <td>{formatIQD(it.unitPrice * it.qty)}</td>
+                                <td>
+                                  {formatIQD(it.unitPrice - (it.unitDiscount ?? 0))}
+                                  {it.unitDiscount && <small><del>{formatIQD(it.unitPrice)}</del></small>}
+                                </td>
+                                <td>{formatIQD((it.unitPrice - (it.unitDiscount ?? 0)) * it.qty)}</td>
                               </tr>
                             ))}
                           </tbody>
                           <tfoot>
                             {o.discount > 0 && (
-                              <tr><td colSpan={3}>الخصم (<span dir="ltr">{o.coupon_code}</span>)</td><td>-{formatIQD(o.discount)}</td></tr>
+                              <tr><td colSpan={3}>الخصم (<span dir="ltr">{o.coupon_code}</span>){o.items.some((i) => i.unitDiscount) && " — محسوب ضمن أسعار المنتجات"}</td><td>-{formatIQD(o.discount)}</td></tr>
                             )}
                             <tr><td colSpan={3}>التوصيل</td><td>{o.delivery_fee ? formatIQD(o.delivery_fee) : "مجاني"}</td></tr>
                             <tr className="is-grand"><td colSpan={3}>الإجمالي</td><td>{formatIQD(o.total)}</td></tr>

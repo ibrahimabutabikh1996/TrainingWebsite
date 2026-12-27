@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { clientAddress, consumeAttempt } from "@/lib/rateLimit";
 import { isMissingTable } from "@/lib/store/catalog";
-import { isCouponLive, normalizeCouponCode, normalizeIraqiPhone, type CouponKind } from "@/lib/store/types";
+import { isCouponLive, normalizeCouponCode, normalizeIraqiPhone, type CouponKind, type CouponScope } from "@/lib/store/types";
 
 /* Asks whether a code works for a phone number, so the cart can show the
  * discount. It takes nothing: the code is used up in the order's own
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     if (coupon.uses.length > 0) {
       return NextResponse.json({ error: "استخدمت هذا الكوبون من قبل" }, { status: 409 });
     }
-    return NextResponse.json({ code: coupon.code, kind: coupon.kind as CouponKind, value: coupon.value });
+    return NextResponse.json({ code: coupon.code, kind: coupon.kind as CouponKind, value: coupon.value, applies_to: coupon.applies_to as CouponScope });
   } catch (error) {
     if (!isMissingTable(error)) console.error("[store] Failed to check coupon:", error);
     return NextResponse.json({ error: "تعذّر التحقق من الكوبون" }, { status: 503 });
